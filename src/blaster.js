@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.min.js';
 
 const { RoundedBoxGeometry, RoomEnvironment } = THREE;
 const GLOW = 0x8fe9ff;
+const AIM_DISTANCE = 6;
 
 function camo(colors, seed) {
   const c = document.createElement('canvas'); c.width = c.height = 256;
@@ -203,8 +204,13 @@ export class BlasterView {
     g.position.set(
       mix(hx * mix(0.42, 1, narrow), 0, a) + bx - r * 0.03,
       mix(hy, -u.sight.y, a) + by - down * 0.32 - r * 0.02 + k * 0.012,
-      mix(hz, u.aimZ - (1 - narrow) * 0.22 - u.sight.z, a) + k * 0.075 * mix(1, 0.6, a));
-    g.rotation.set(mix(0.055, 0, a) + k * 0.1 * mix(1, 0.15, a) + r * 0.25 - down * 0.7, mix(0.16, 0, a) + r * 0.32, -r * 0.42);
+      mix(hz, u.aimZ - (1 - narrow) * 0.22 - u.sight.z, a) + k * 0.09 * mix(1, 0.6, a));
+    // Point the barrel at a spot straight ahead of the camera. Its line then runs into the crosshair on
+    // screen from any hip position, and so does the beam.
+    const reach = AIM_DISTANCE + g.position.z, px = g.position.x, py = g.position.y + u.muzzle.y;
+    g.rotation.set(
+      mix(Math.atan2(-py, Math.hypot(reach, px)), 0, a) + k * 0.035 * mix(1, 0.3, a) + r * 0.25 - down * 0.7,
+      mix(Math.atan2(px, reach), 0, a) + r * 0.32, -r * 0.42);
     const out = this.reloadT < 1 ? ease(Math.max(0, 1 - Math.abs(this.reloadT - 0.42) / 0.26)) : 0;
     u.mag.position.set(0, -out * 0.32, out * 0.05);
     // The full-screen scope takes over once the marksman is raised.

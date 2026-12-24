@@ -10,7 +10,14 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 button:focus-visible{outline:3px solid var(--ice);outline-offset:3px}
 svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #cam,#fx,#gun{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#cam{object-fit:cover;transform:scale(var(--zoom,1))}
+#cam{object-fit:cover;inset:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
+/* Everything in a round lives on the stage, which can be turned a quarter. Sizes inside use cq units, not vw/vh. */
+#stage{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%) rotate(var(--turn,0deg));container-type:size;overflow:hidden}
+#stage[data-turn="90"]{--l:max(16px,env(safe-area-inset-top));--r:max(16px,env(safe-area-inset-bottom));--t:max(12px,env(safe-area-inset-right));--b:max(16px,env(safe-area-inset-left))}
+#stage[data-turn="-90"]{--l:max(16px,env(safe-area-inset-bottom));--r:max(16px,env(safe-area-inset-top));--t:max(12px,env(safe-area-inset-left));--b:max(16px,env(safe-area-inset-right))}
+#turnHint{position:absolute;inset:0;z-index:6;display:grid;place-content:center;justify-items:center;gap:8px;font-size:30px;font-weight:700;text-shadow:0 2px 12px #000}
+#turnHint[hidden],#flip[hidden]{display:none}#turnHint svg{width:110px;stroke-width:2.4;filter:drop-shadow(0 2px 8px #000)}
+#flip{display:block;min-height:44px;margin:8px auto 0;font-size:18px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #fx{z-index:1}#gun{z-index:3}#scope{z-index:2}
 [data-screen=menu]{background:var(--orange)}
 [data-screen=menu] :is(#fx,#scope,#hud){display:none}
@@ -77,19 +84,18 @@ h1{font-size:clamp(52px,15vh,92px);font-weight:700;line-height:.82;letter-spacin
 #reloading.show{display:block}#reloading.show i{animation:fill var(--ms) linear both}@keyframes fill{from{transform:scaleX(0)}}
 #feed{position:absolute;left:50%;top:calc(var(--t) + 4px);transform:translateX(-50%);text-align:center;font-weight:700;font-size:24px;line-height:1.1;white-space:nowrap}
 #feed div{animation:feed 1.7s both}#feed .big{color:#fff;font-size:30px}@keyframes feed{0%{opacity:0;transform:translateY(-8px)}10%,75%{opacity:1;transform:none}100%{opacity:0}}
-#count{position:absolute;inset:0;z-index:6;display:none;place-items:center;font-size:min(46vh,46vw);font-weight:700;line-height:1;text-shadow:0 4px 30px #0008;pointer-events:none}
+#count{position:absolute;inset:0;z-index:6;display:none;place-items:center;font-size:46cqmin;font-weight:700;line-height:1;text-shadow:0 4px 30px #0008;pointer-events:none}
 [data-screen=count] #count{display:grid}
-#scope{position:absolute;left:50%;top:50%;width:min(94vh,94vw);height:min(94vh,94vw);transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 200vmax #070707,inset 0 0 40px 14px #000c,inset 0 0 0 3px #1d1f21;display:none}
+#scope{position:absolute;left:50%;top:50%;width:94cqmin;height:94cqmin;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 200cqmax #070707,inset 0 0 40px 14px #000c,inset 0 0 0 3px #1d1f21;display:none}
 #scope.show{display:block}#scope svg{width:100%;height:100%}
 
 /* Pause and results */
 #sheet{position:absolute;inset:0;z-index:7;display:none;background:#14110fd6;padding:var(--t) var(--r) var(--b) var(--l)}
 [data-screen=sheet] #sheet{display:grid;place-items:center}
 #sheet>div{width:min(560px,100%)}
-h2{font-size:clamp(44px,13vh,76px);line-height:.9;font-weight:700;margin:0 0 14px}
+h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14px}
 #stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:12px 20px;margin:0 0 20px}
 #stats div{display:flex;flex-direction:column-reverse;justify-content:flex-end}dt{font-size:17px;color:#d9d2c5}dd{margin:0;font-size:40px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row button{min-height:54px;padding:0 26px;font-size:22px;font-weight:700;flex:1 1 170px}
 #primary{background:var(--orange);color:var(--ink)}#quit{background:#3a3532}
-@media(max-aspect-ratio:23/20){#fire{bottom:calc(var(--b) + 26px)}#swap{right:calc(var(--r) + 31px);bottom:calc(var(--b) + 140px)}#reload{left:calc(var(--l) + 24px);bottom:calc(var(--b) + 178px)}#feed{top:calc(var(--t) + 76px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#feed div{animation-duration:1.7s;animation-timing-function:steps(1,end)}}

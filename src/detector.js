@@ -55,14 +55,16 @@ export class Detector {
    * `narrow` is that square as magnified by the sight, `wide` is the unzoomed one. Zoomed in on someone
    * close, the narrow square is all jacket and no body, so with nobody under the crosshair it tries the other.
    */
-  async detect(video, { narrow, wide }) {
-    const vw = video.videoWidth, vh = video.videoHeight;
-    if (!vw) return;
+  async detect(video, { narrow, wide, w: vw, h: vh, rotate }) {
+    if (!video.videoWidth) return;
     const zoomed = narrow < wide * 0.8, usedWide = zoomed && this.wide;
     const size = Math.min(usedWide ? wide : narrow, vw, vh);
     const crop = { x: (vw - size) / 2, y: (vh - size) / 2, size };
     const t0 = performance.now();
-    this.ctx.drawImage(video, crop.x, crop.y, size, size, 0, 0, SIZE, SIZE);
+    const g = this.ctx, k = SIZE / size;
+    g.setTransform(1, 0, 0, 1, SIZE / 2, SIZE / 2);
+    g.rotate((rotate * Math.PI) / 180); g.scale(k, k);
+    g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2);
     const raw = await this.#infer();
     const found = decode(raw, crop);
     const onCrosshair = found.some(({ box: b }) => b.x0 < vw / 2 && b.x1 > vw / 2 && b.y0 < vh / 2 && b.y1 > vh / 2);

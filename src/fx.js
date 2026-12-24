@@ -16,7 +16,8 @@ export class Fx {
     this.g.setTransform(d, 0, 0, d, 0, 0); this.lg.setTransform(d, 0, 0, d, 0, 0);
   }
   clear() { this.items = []; this.shields.clear(); this.scanUntil = 0; }
-  beam(from, hit) { const now = performance.now(); this.items.push({ t: now, life: 110, kind: 'beam', from, hit }); }
+  /** `muzzle` is a function, so the beam stays on the barrel while the blaster recoils. */
+  beam(muzzle, hit) { const now = performance.now(); this.items.push({ t: now, life: 110, kind: 'beam', muzzle, hit }); }
   marker(zone, tagged) { this.items.push({ t: performance.now(), life: tagged ? 420 : 200, kind: 'marker', zone, tagged }); }
   damage(n, zone) { this.items.push({ t: performance.now(), life: 650, kind: 'num', n, zone, dx: 26 + Math.random() * 16, dy: -14 - Math.random() * 18 }); }
   sparks() { const p = Array.from({ length: 9 }, () => ({ a: Math.random() * 6.283, v: 40 + Math.random() * 110 })); this.items.push({ t: performance.now(), life: 260, kind: 'sparks', p }); }
@@ -67,6 +68,7 @@ export class Fx {
       const q = (now - i.t) / i.life, f = 1 - q;
       g.save(); g.globalAlpha = f;
       if (i.kind === 'beam') {
+        i.from = i.muzzle();
         const tail = q * 0.7, x0 = i.from.x + (cx - i.from.x) * tail, y0 = i.from.y + (cy - i.from.y) * tail;
         g.lineCap = 'round'; g.globalCompositeOperation = 'lighter';
         for (const [w, c] of [[11, 'rgba(60,170,255,.3)'], [5, ICE], [1.8, WHITE]]) {

@@ -8,10 +8,13 @@
 <meta name="theme-color" content="#ff6a2b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body data-screen="menu">
 
+<div id="stage">
 <video id="cam" playsinline muted autoplay></video>
 <canvas id="fx"></canvas>
 <div id="scope" aria-hidden="true">
@@ -23,6 +26,34 @@
   </svg>
 </div>
 <canvas id="gun"></canvas>
+
+
+<section id="hud" aria-label="Game controls">
+  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div></div>
+  <div class="top right"><div id="ammo"><b>35</b><span>/35</span></div><div id="rounds"></div><small id="gunName"></small></div>
+  <div id="feed" role="status"></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
+  <div id="lock"><i></i></div>
+  <div id="reloading"><span>Reloading</span><i></i></div>
+  <button class="act" id="aim">Aim</button>
+  <button class="act small" id="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/></svg></button>
+  <button class="act small" id="scan" aria-label="Scan for people"><svg viewBox="0 0 24 24"><path d="M12 12l5-5M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/></svg><em>3</em></button>
+  <button class="act small" id="swap" aria-label="Swap blaster"><svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg></button>
+  <button class="act" id="fire">Fire</button>
+</section>
+<div id="count" aria-live="assertive"></div>
+<div id="turnHint" role="status" hidden><svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="20" rx="4"/><path d="M11 21v6"/></svg>Hold your phone sideways</div>
+
+<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div>
+    <h2 id="sheetTitle"></h2>
+    <dl id="stats"></dl>
+    <div class="row"><button id="primary"></button><button id="quit">Back to menu</button></div>
+    <button id="flip" hidden>Upside down? Flip the screen</button>
+  </div>
+</section>
+
+</div>
 
 <main id="menu">
   <div class="panel">
@@ -41,29 +72,6 @@
     <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video stays on this phone.</p>
   </div>
 </main>
-
-<section id="hud" aria-label="Game controls">
-  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div></div>
-  <div class="top right"><div id="ammo"><b>35</b><span>/35</span></div><div id="rounds"></div><small id="gunName"></small></div>
-  <div id="feed" role="status"></div>
-  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
-  <div id="lock"><i></i></div>
-  <div id="reloading"><span>Reloading</span><i></i></div>
-  <button class="act" id="aim">Aim</button>
-  <button class="act small" id="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/></svg></button>
-  <button class="act small" id="scan" aria-label="Scan for people"><svg viewBox="0 0 24 24"><path d="M12 12l5-5M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/></svg><em>3</em></button>
-  <button class="act small" id="swap" aria-label="Swap blaster"><svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg></button>
-  <button class="act" id="fire">Fire</button>
-</section>
-<div id="count" aria-live="assertive"></div>
-
-<section id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-  <div>
-    <h2 id="sheetTitle"></h2>
-    <dl id="stats"></dl>
-    <div class="row"><button id="primary"></button><button id="quit">Back to menu</button></div>
-  </div>
-</section>
 
 <script type="module" src="src/main.js"></script>
 </body>

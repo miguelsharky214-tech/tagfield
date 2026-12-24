@@ -16,17 +16,27 @@ const screen_ = (s) => { document.body.dataset.screen = s; };
 const playing = () => document.body.dataset.screen === 'play';
 
 /* ---------- camera <-> screen ---------- */
-// The video fills the screen like object-fit: cover, magnified by `zoom` about the crosshair.
-function view() {
+// Rounds are always landscape. iPhone Safari can't lock rotation, so on an upright phone (or with rotation
+// lock on) the whole stage is turned a quarter instead. `turn` is that angle: 0, 90 or -90 degrees.
+let turn = 0, side = store.get('tagfield.side') === '-90' ? -90 : 90, sw = innerWidth, sh = innerHeight;
+const upright = () => matchMedia('(pointer: coarse)').matches && document.body.clientHeight > document.body.clientWidth;
+
+// The camera picture as the player sees it. On a turned stage the phone still sends upright-phone (tall)
+// frames, which have to be rotated back before the detector can recognise anyone in them.
+function picture() {
   const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
-  const scale = Math.max(innerWidth / vw, innerHeight / vh) * zoom;
-  return { scale, x: (x) => (x - vw / 2) * scale + innerWidth / 2, y: (y) => (y - vh / 2) * scale + innerHeight / 2 };
+  return turn && vh > vw ? { w: vh, h: vw, rotate: -turn } : { w: vw, h: vh, rotate: 0 };
+}
+// The picture fills the stage like object-fit: cover, magnified by `zoom` about the crosshair.
+function view() {
+  const { w, h } = picture(), scale = Math.max(sw / w, sh / h) * zoom;
+  return { scale, x: (x) => (x - w / 2) * scale + sw / 2, y: (y) => (y - h / 2) * scale + sh / 2 };
 }
 // A little more than the short side of what's visible, so nearby bodies aren't cut off.
-const sides = () => { const narrow = (Math.min(innerWidth, innerHeight) / view().scale) * 1.15; return { narrow, wide: narrow * zoom }; };
+const sides = () => { const narrow = (Math.min(sw, sh) / view().scale) * 1.15; return { narrow, wide: narrow * zoom, ...picture() }; };
 const aimedAt = () => {
   if (!match || !video.videoWidth) return null;
-  const hit = pickTarget(detector.fresh(), video.videoWidth / 2, video.videoHeight / 2);
+  const { w, h } = picture(), hit = pickTarget(detector.fresh(), w / 2, h / 2);
   return hit && { id: hit.person.id, zone: hit.zone };
 };
 
@@ -50,7 +60,7 @@ radio('.rounds button', (d) => { seconds = +d.seconds; });
 const NOTE = $('note').textContent;
 $('start').addEventListener('click', async () => {
   if (busy) return;
-  busy = true; unlock();
+  busy = true; unlock(); lockLandscape();
   $('start').setAttribute('aria-busy', 'true'); $('note').className = ''; $('note').textContent = NOTE;
   try {
     $('startLabel').textContent = 'Starting camera';
@@ -73,6 +83,8 @@ async function startRound() {
   detector.start(video, sides);
   navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {});
   const mine = match;
+  $('count').textContent = '';
+  if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; if (match !== mine) return; }
   for (const n of [3, 2, 1]) { $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 700)); if (match !== mine) return; }
   sfx.go(); last = performance.now(); screen_('play');
   if (document.hidden) pause();
@@ -121,9 +133,11 @@ function finish(s) {
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 $('quit').addEventListener('click', () => {
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
 });
 $('pause').addEventListener('click', pause);
+$('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
 /* ---------- controls ---------- */
@@ -131,7 +145,7 @@ function shoot() {
   if (!playing()) return;
   if (match.ammo[match.weapon] < 1 && !match.isReloading()) sfx.empty();
   const target = aimedAt();
-  if (match.fire(target)) fx.beam(gun.muzzle(), !!target);
+  if (match.fire(target)) fx.beam(() => gun.muzzle(), !!target);
 }
 const press = (id, down, up) => {
   const b = $(id);
@@ -167,7 +181,9 @@ function frame(now) {
   if (!match) return;
   const want = aiming ? match.spec.zoom : 1;
   zoom += (want - zoom) * Math.min(1, dt * 14); if (Math.abs(want - zoom) < 0.005) zoom = want;
-  video.style.setProperty('--zoom', zoom.toFixed(3));
+  const rot = picture().rotate;
+  video.style.width = rot ? `${sh}px` : '100%'; video.style.height = rot ? `${sw}px` : '100%';
+  video.style.transform = `translate(-50%, -50%) rotate(${rot}deg) scale(${zoom.toFixed(3)})`;
   const scoped = aiming && match.weapon === 'marksman' && gun.aim > 0.8;
   $('scope').classList.toggle('show', scoped); hud.classList.toggle('scoped', scoped);
   hud.classList.toggle('dot', aiming && match.weapon === 'carbine');
@@ -178,6 +194,18 @@ function frame(now) {
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;
   fx.draw(detector.fresh(), view(), match);
 }
-function layout() { gun.resize(); fx.resize(); }
-addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
+function layout() {
+  const W = document.body.clientWidth, H = document.body.clientHeight, stage = $('stage');
+  turn = document.body.dataset.screen !== 'menu' && upright() ? side : 0;
+  [sw, sh] = turn ? [H, W] : [W, H];
+  stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
+  stage.style.setProperty('--turn', `${turn}deg`); stage.dataset.turn = turn; $('flip').hidden = !turn;
+  gun.resize(); fx.resize();
+}
+// Android can really lock to landscape, in full screen. Elsewhere this does nothing and the stage turns instead.
+async function lockLandscape() {
+  if (!/Android/i.test(navigator.userAgent)) return;
+  try { await document.documentElement.requestFullscreen(); await screen.orientation.lock('landscape'); } catch {}
+}
+layout(); addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 250));
 requestAnimationFrame(frame);
