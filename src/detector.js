@@ -2,6 +2,29 @@
 import { decode, Tracker } from './tracks.js';
 
 const SIZE = 256;
+const MODEL_BYTES = 12_598_500; // for the loading bar: compressed responses don't say how long they are
+
+// The weights ship as base64 JSON, because some static hosts refuse to serve .bin files.
+async function fetchModel(onProgress) {
+  const get = async (name) => {
+    const r = await fetch(new URL(`../model/${name}`, import.meta.url));
+    if (!r.ok) throw new Error(`${name}: ${r.status}`);
+    return r;
+  };
+  const [topology, weights] = await Promise.all([get('movenet-multipose.json').then((r) => r.json()), get('movenet-multipose.weights.json')]);
+  const parts = []; let got = 0;
+  for (const reader = weights.body.getReader(); ;) {
+    const { done, value } = await reader.read(); if (done) break;
+    parts.push(value); got += value.length; onProgress(Math.min(1, got / MODEL_BYTES));
+  }
+  const text = JSON.parse(await new Blob(parts).text())[0];
+  const chars = atob(text), bytes = new Uint8Array(chars.length);
+  for (let i = 0; i < chars.length; i++) bytes[i] = chars.charCodeAt(i);
+  return {
+    format: topology.format, signature: topology.signature, modelTopology: topology.modelTopology,
+    weightSpecs: topology.weightsManifest.flatMap((m) => m.weights), weightData: bytes.buffer,
+  };
+}
 
 export class Detector {
   constructor() {
@@ -16,8 +39,8 @@ export class Detector {
     this.tf = tf;
     if (!(await tf.setBackend('webgl').catch(() => false))) await tf.setBackend('cpu');
     await tf.ready();
-    const url = new URL('../model/movenet-multipose.json', import.meta.url).href;
-    this.model = await loadGraphModel(url, { onProgress: (f) => onProgress(f * 0.9) });
+    const artifacts = await fetchModel((f) => onProgress(f * 0.9));
+    this.model = await loadGraphModel({ load: async () => artifacts });
     await this.#infer(); // compile shaders now, not on the first shot
     onProgress(1);
   }

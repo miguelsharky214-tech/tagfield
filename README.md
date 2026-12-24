@@ -52,7 +52,7 @@ Start with step 1 and 2 for two players, then add colours.
 
 ## Third-party parts
 
-- `model/`: MoveNet MultiPose Lightning by Google (Apache 2.0), as converted in [@vladmandic/human-models](https://www.npmjs.com/package/@vladmandic/human-models) 3.0.4 (MIT)
+- `model/`: MoveNet MultiPose Lightning by Google (Apache 2.0), as converted in [@vladmandic/human-models](https://www.npmjs.com/package/@vladmandic/human-models) 3.0.4 (MIT). Weights are repackaged as base64 JSON, values unchanged
 - `vendor/tf.min.js`: TensorFlow.js 4.22.0 (Apache 2.0)
 - `vendor/three.min.js`: three.js 0.188.0 (MIT)
 - `fonts/`: Barlow Condensed (SIL Open Font License 1.1)
