@@ -49,6 +49,11 @@ test('ids stay with a person while they move, and survive a short dropout', () =
   assert.equal(two[1].id, id); assert.notEqual(two[0].id, id);
   assert.notEqual(t.update([person(95)], 9000, 1000)[0].id, id);
 });
+test('a person lying sideways is not upright', async () => {
+  const { isUpright } = await import('../src/detector.js');
+  const p = person(); assert.ok(isUpright(p));
+  p.kp = p.kp.map((k) => ({ x: k.y, y: k.x, s: k.s })); assert.ok(!isUpright(p));
+});
 test('iou', () => assert.equal(iou({ x0: 0, y0: 0, x1: 2, y1: 1 }, { x0: 1, y0: 0, x1: 3, y1: 1 }), 1 / 3));
 
 test('five carbine body hits tag a player out, and they come back', () => {

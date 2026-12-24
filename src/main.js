@@ -1,13 +1,13 @@
-import { VersusMatch } from './versus.js?v=my1fyt1m';
-import { Room, createRoom } from './net.js?v=my1fyt1m';
-import { SERVER } from './config.js?v=my1fyt1m';
-import { Match } from './match.js?v=my1fyt1m';
-import { Detector } from './detector.js?v=my1fyt1m';
-import { pickTarget } from './hit.js?v=my1fyt1m';
-import { BlasterView } from './blaster.js?v=my1fyt1m';
-import { Fx } from './fx.js?v=my1fyt1m';
-import { openCamera, closeCamera } from './camera.js?v=my1fyt1m';
-import { sfx, unlock, buzz } from './audio.js?v=my1fyt1m';
+import { VersusMatch } from './versus.js?v=my1h7le4';
+import { Room, createRoom } from './net.js?v=my1h7le4';
+import { SERVER } from './config.js?v=my1h7le4';
+import { Match } from './match.js?v=my1h7le4';
+import { Detector } from './detector.js?v=my1h7le4';
+import { pickTarget } from './hit.js?v=my1h7le4';
+import { BlasterView } from './blaster.js?v=my1h7le4';
+import { Fx } from './fx.js?v=my1h7le4';
+import { openCamera, closeCamera } from './camera.js?v=my1h7le4';
+import { sfx, unlock, buzz } from './audio.js?v=my1h7le4';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -26,10 +26,25 @@ const upright = () => matchMedia('(pointer: coarse)').matches && document.body.c
 
 // The camera picture as the player sees it. On a turned stage the phone still sends upright-phone (tall)
 // frames, which have to be rotated back before the detector can recognise anyone in them.
+// Some Android tablets also send frames turned a quarter on a landscape screen, so there is a correction
+// on top: a sensible first guess, then whatever the detector or the player finds to be right.
 function picture() {
   const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
-  return turn && vh > vw ? { w: vh, h: vw, rotate: -turn } : { w: vw, h: vh, rotate: 0 };
+  const rotate = norm((turn && vh > vw ? -turn : 0) + camFix());
+  return rotate % 180 ? { w: vh, h: vw, rotate } : { w: vw, h: vh, rotate };
 }
+const norm = (deg) => { const d = ((deg % 360) + 360) % 360; return d > 180 ? d - 360 : d; };
+const fixes = {}; // remembered per screen angle and frame shape, since the error differs between them
+const fixKey = () => `tagfield.cam.${screen.orientation?.angle ?? 0}.${turn}.${video.videoHeight > video.videoWidth ? 'tall' : 'wide'}`;
+function camFix() {
+  const key = fixKey();
+  fixes[key] ??= store.get(key);
+  if (fixes[key] !== null) return +fixes[key];
+  return !turn && video.videoHeight > video.videoWidth && matchMedia('(pointer: coarse)').matches ? -90 : 0;
+}
+function rotateCamera(by) { const key = fixKey(); fixes[key] = norm(camFix() + by); store.set(key, fixes[key]); }
+detector.onSideways = (by) => { rotateCamera(by); say('Camera picture straightened'); };
+detector.canProbe = /Android/i.test(navigator.userAgent);
 // The picture fills the stage like object-fit: cover, magnified by `zoom` about the crosshair.
 function view() {
   const { w, h } = picture(), scale = Math.max(sw / w, sh / h) * zoom;
@@ -157,6 +172,7 @@ function toMenu() {
 }
 $('quit').addEventListener('click', toMenu);
 $('pause').addEventListener('click', pause);
+$('spin').addEventListener('click', () => { rotateCamera(90); detector.settle(); });
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
@@ -311,14 +327,13 @@ function frame(now) {
     if (!match.versus) match.tick(dt * 1000);
     if (firing && match.spec.auto) shoot();
   }
+  if (mode === 'sheet' && match) placeVideo(); // so rotating the camera shows at once
   if (match?.versus) match.tick(dt * 1000); // a match against a friend doesn't wait for anyone
   if (mode !== 'sheet') gun.render(dt);
   if (!match) return;
   const want = aiming ? match.spec.zoom : 1;
   zoom += (want - zoom) * Math.min(1, dt * 14); if (Math.abs(want - zoom) < 0.005) zoom = want;
-  const rot = picture().rotate;
-  video.style.width = rot ? `${sh}px` : '100%'; video.style.height = rot ? `${sw}px` : '100%';
-  video.style.transform = `translate(-50%, -50%) rotate(${rot}deg) scale(${zoom.toFixed(3)})`;
+  placeVideo();
   const scoped = aiming && match.weapon === 'marksman' && gun.aim > 0.8;
   $('scope').classList.toggle('show', scoped); hud.classList.toggle('scoped', scoped);
   hud.classList.toggle('dot', aiming && match.weapon === 'carbine');
@@ -331,6 +346,11 @@ function frame(now) {
   $('cross').classList.toggle('live', live); $('lock').classList.toggle('show', live && match.shieldOf(t.id) < 100);
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;
   fx.draw(detector.fresh(), view(), match);
+}
+function placeVideo() {
+  const rot = picture().rotate, sideways = rot % 180 !== 0;
+  video.style.width = sideways ? `${sh}px` : '100%'; video.style.height = sideways ? `${sw}px` : '100%';
+  video.style.transform = `translate(-50%, -50%) rotate(${rot}deg) scale(${zoom.toFixed(3)})`;
 }
 function layout() {
   const W = document.body.clientWidth, H = document.body.clientHeight, stage = $('stage');

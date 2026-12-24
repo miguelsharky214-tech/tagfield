@@ -20,7 +20,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #loading{position:absolute;left:0;right:0;bottom:calc(var(--b) + 24px);z-index:6;text-align:center;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;text-shadow:0 2px 12px #000}
 [data-screen=count] #hud{opacity:.35}
 #turnHint svg{width:110px;stroke-width:2.4;filter:drop-shadow(0 2px 8px #000)}
-#flip{display:block;min-height:44px;margin:8px auto 0;font-size:18px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+#spin,#flip{display:block;min-height:44px;margin:8px auto 0;font-size:18px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #fx{z-index:1}#gun{z-index:3}#scope{z-index:2}
 [data-screen=menu]{background:var(--orange)}
 [data-screen=menu] :is(#fx,#scope,#hud){display:none}

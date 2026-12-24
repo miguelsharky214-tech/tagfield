@@ -1,6 +1,13 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, Tracker } from './tracks.js?v=my1fyt1m';
-import { createModel, SIZE } from './model.js?v=my1fyt1m';
+import { decode, Tracker } from './tracks.js?v=my1h7le4';
+import { createModel, SIZE } from './model.js?v=my1h7le4';
+
+const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.min(a.s, b.s) });
+/** Is this person standing the right way up, with shoulders clearly above hips? */
+export function isUpright({ kp }) {
+  const sh = mid(kp[5], kp[6]), hip = mid(kp[11], kp[12]);
+  return sh.s >= 0.3 && hip.s >= 0.3 && hip.y - sh.y > Math.abs(hip.x - sh.x) * 1.5;
+}
 
 const LOAD_TIMEOUT = 60_000, LOOK_TIMEOUT = 4000;
 
@@ -8,9 +15,33 @@ export class Detector {
   constructor() {
     this.people = []; this.wide = false; this.at = -Infinity; this.ms = 0; this.running = false;
     this.tracker = new Tracker();
+    this.canProbe = false; this.onSideways = () => {}; this.settle(false);
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
+  }
+  /** Stop (or restart) checking whether the camera picture is turned. */
+  settle(done = true) { this.settled = done; this.upright = 0; this.missed = 0; this.probe = { by: 90, wins: 0 }; }
+  /**
+   * People stand up. If nobody upright shows for a while, peek at the picture turned another way, and if
+   * someone is standing there several looks running, the camera is sideways. Ends once anyone is seen upright.
+   */
+  async #checkTurn(video, size, rotate, found) {
+    if (!this.canProbe || this.settled) return;
+    if (found.some(isUpright)) { this.missed = 0; if (++this.upright >= 4) this.settle(); return; }
+    this.upright = 0;
+    if (++this.missed < 6 || (this.missed % 3 && !this.probe.wins)) return;
+    const p = this.probe, seen = decode(await this.run(this.#grab(video, size, rotate + p.by)), { x: 0, y: 0, size: 1 });
+    if (seen.some((q) => q.score >= 0.35 && isUpright(q))) {
+      if (++p.wins >= 3) { this.settle(); this.people = []; this.onSideways(p.by); }
+    } else this.probe = { by: p.by === 90 ? -90 : p.by === -90 ? 180 : 90, wins: 0 };
+  }
+  #grab(video, size, rotate) {
+    // The crop is centred, so it is the same square of the raw frame whichever way up the picture is.
+    const g = this.ctx, half = SIZE / 2;
+    g.setTransform(1, 0, 0, 1, half, half); g.rotate((rotate * Math.PI) / 180);
+    g.drawImage(video, (video.videoWidth - size) / 2, (video.videoHeight - size) / 2, size, size, -half, -half, SIZE, SIZE);
+    return g.getImageData(0, 0, SIZE, SIZE).data;
   }
   async load(onProgress = () => {}) {
     try { this.run = await this.#startWorker(onProgress); } catch (e) {
@@ -20,7 +51,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my1fyt1m', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my1h7le4', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
@@ -51,12 +82,8 @@ export class Detector {
     const size = Math.min(usedWide ? wide : narrow, vw, vh);
     const crop = { x: (vw - size) / 2, y: (vh - size) / 2, size };
     const t0 = performance.now();
-    // The crop is centred, so it is the same square of the raw frame whichever way up the picture is.
-    const g = this.ctx, half = SIZE / 2;
-    g.setTransform(1, 0, 0, 1, half, half); g.rotate((rotate * Math.PI) / 180);
-    g.drawImage(video, (video.videoWidth - size) / 2, (video.videoHeight - size) / 2, size, size, -half, -half, SIZE, SIZE);
-    const raw = await this.run(g.getImageData(0, 0, SIZE, SIZE).data);
-    const found = decode(raw, crop);
+    const found = decode(await this.run(this.#grab(video, size, rotate)), crop);
+    if (!zoomed) await this.#checkTurn(video, size, rotate, found);
     const onCrosshair = found.some(({ box: b }) => b.x0 < vw / 2 && b.x1 > vw / 2 && b.y0 < vh / 2 && b.y1 > vh / 2);
     this.ms = performance.now() - t0;
     if (zoomed && !onCrosshair) {

@@ -9,7 +9,7 @@ The camera needs an `https` address (or `localhost`).
 - **On a computer:** `npm start`, then open http://localhost:5173. Needs Node 18 or newer.
 - **On a phone:** open https://miguelsharky214-tech.github.io/tagfield/ in Safari or Chrome. GitHub Pages serves it from `main`, with no build step, so every push updates it.
 
-Rounds are always landscape. Hold the phone sideways, even with rotation lock on; if the picture is upside down, pause and tap **Flip the screen**. For full screen on iPhone, use Share, then **Add to Home Screen**. Aim at a person who has agreed to play.
+Rounds are always landscape. Hold the phone sideways, even with rotation lock on; if the picture is upside down, pause and tap **Flip the screen**. If only the camera picture is turned, which happens on some Android tablets, pause and tap **Rotate it**. For full screen on iPhone, use Share, then **Add to Home Screen**. Aim at a person who has agreed to play.
 
 | Control | Touch | Keyboard |
 | --- | --- | --- |
