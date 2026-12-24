@@ -1,5 +1,5 @@
 // A match against one friend. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my1fpol5';
+import { Match } from './match.js?v=my1fyt1m';
 
 export class VersusMatch extends Match {
   constructor({ room, weapon }) {

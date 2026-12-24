@@ -1,5 +1,5 @@
 // Runs the detector off the main thread, so loading and looking never freeze the camera or the controls.
-import { createModel } from './model.js?v=my1fpol5';
+import { createModel } from './model.js?v=my1fyt1m';
 
 let run = null;
 onmessage = async ({ data }) => {

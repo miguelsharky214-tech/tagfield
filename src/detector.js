@@ -1,6 +1,6 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, Tracker } from './tracks.js?v=my1fpol5';
-import { createModel, SIZE } from './model.js?v=my1fpol5';
+import { decode, Tracker } from './tracks.js?v=my1fyt1m';
+import { createModel, SIZE } from './model.js?v=my1fyt1m';
 
 const LOAD_TIMEOUT = 60_000, LOOK_TIMEOUT = 4000;
 
@@ -20,7 +20,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my1fpol5', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my1fyt1m', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);

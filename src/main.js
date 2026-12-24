@@ -1,13 +1,13 @@
-import { VersusMatch } from './versus.js?v=my1fpol5';
-import { Room, createRoom } from './net.js?v=my1fpol5';
-import { SERVER } from './config.js?v=my1fpol5';
-import { Match } from './match.js?v=my1fpol5';
-import { Detector } from './detector.js?v=my1fpol5';
-import { pickTarget } from './hit.js?v=my1fpol5';
-import { BlasterView } from './blaster.js?v=my1fpol5';
-import { Fx } from './fx.js?v=my1fpol5';
-import { openCamera, closeCamera } from './camera.js?v=my1fpol5';
-import { sfx, unlock, buzz } from './audio.js?v=my1fpol5';
+import { VersusMatch } from './versus.js?v=my1fyt1m';
+import { Room, createRoom } from './net.js?v=my1fyt1m';
+import { SERVER } from './config.js?v=my1fyt1m';
+import { Match } from './match.js?v=my1fyt1m';
+import { Detector } from './detector.js?v=my1fyt1m';
+import { pickTarget } from './hit.js?v=my1fyt1m';
+import { BlasterView } from './blaster.js?v=my1fyt1m';
+import { Fx } from './fx.js?v=my1fyt1m';
+import { openCamera, closeCamera } from './camera.js?v=my1fyt1m';
+import { sfx, unlock, buzz } from './audio.js?v=my1fyt1m';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
