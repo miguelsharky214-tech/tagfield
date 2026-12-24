@@ -25,14 +25,14 @@ Everyone has a 100-point shield. Head tags do 1.7× damage and arms or legs 0.65
 
 | File | Job |
 | --- | --- |
-| `src/detector.js` | Runs MoveNet on the camera image, on the phone. No video is uploaded |
+| `src/detector.js`, `src/detector.worker.js`, `src/model.js` | Run MoveNet on the camera image in a background thread, on the phone. No video is uploaded |
 | `src/tracks.js` | Gives each person a stable id between frames |
 | `src/hit.js` | Decides whether the crosshair is on a head, body or limb |
 | `src/match.js` | Rules, ammo, shields and score, with no screen or camera code |
 | `src/blaster.js`, `src/fx.js`, `src/audio.js` | 3D blasters, effects and synthesised sound |
 | `src/main.js` | Screens, controls and the frame loop |
 
-Run the tests with `npm test`.
+Run the tests with `npm test`. Run `npm run bump` before pushing, so phones never mix cached old files with new ones.
 
 ## Limits today
 

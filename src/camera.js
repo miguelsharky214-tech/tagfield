@@ -7,7 +7,7 @@ async function firstFrame(video) {
   const until = performance.now() + 8000;
   while (!(video.videoWidth && video.readyState >= 2)) {
     if (performance.now() > until) { closeCamera(video); throw new CameraError('The camera opened but sent no picture. Close other apps using the camera, then tap Start again.', 'no-frames'); }
-    video.play().catch(() => {});
+    if (video.paused) video.play().catch(() => {});
     await new Promise((r) => setTimeout(r, 250));
   }
 }

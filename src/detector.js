@@ -1,30 +1,8 @@
-// Finds people in the camera image with MoveNet MultiPose. Runs on the phone; no frame is uploaded.
-import { decode, Tracker } from './tracks.js';
+// Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
+import { decode, Tracker } from './tracks.js?v=my1f93tm';
+import { createModel, SIZE } from './model.js?v=my1f93tm';
 
-const SIZE = 256;
-const MODEL_BYTES = 12_598_500; // for the loading bar: compressed responses don't say how long they are
-
-// The weights ship as base64 JSON, because some static hosts refuse to serve .bin files.
-async function fetchModel(onProgress) {
-  const get = async (name) => {
-    const r = await fetch(new URL(`../model/${name}`, import.meta.url));
-    if (!r.ok) throw new Error(`${name}: ${r.status}`);
-    return r;
-  };
-  const [topology, weights] = await Promise.all([get('movenet-multipose.json').then((r) => r.json()), get('movenet-multipose.weights.json')]);
-  const parts = []; let got = 0;
-  for (const reader = weights.body.getReader(); ;) {
-    const { done, value } = await reader.read(); if (done) break;
-    parts.push(value); got += value.length; onProgress(Math.min(1, got / MODEL_BYTES));
-  }
-  const text = JSON.parse(await new Blob(parts).text())[0];
-  const chars = atob(text), bytes = new Uint8Array(chars.length);
-  for (let i = 0; i < chars.length; i++) bytes[i] = chars.charCodeAt(i);
-  return {
-    format: topology.format, signature: topology.signature, modelTopology: topology.modelTopology,
-    weightSpecs: topology.weightsManifest.flatMap((m) => m.weights), weightData: bytes.buffer,
-  };
-}
+const LOAD_TIMEOUT = 60_000, LOOK_TIMEOUT = 4000;
 
 export class Detector {
   constructor() {
@@ -35,20 +13,31 @@ export class Detector {
     this.ctx = this.canvas.getContext('2d', { willReadFrequently: true });
   }
   async load(onProgress = () => {}) {
-    const { tf, loadGraphModel } = await import('../vendor/tf.min.js');
-    this.tf = tf;
-    if (!(await tf.setBackend('webgl').catch(() => false))) await tf.setBackend('cpu');
-    await tf.ready();
-    const artifacts = await fetchModel((f) => onProgress(f * 0.9));
-    this.model = await loadGraphModel({ load: async () => artifacts });
-    await this.#infer(); // compile shaders now, not on the first shot
-    onProgress(1);
+    try { this.run = await this.#startWorker(onProgress); } catch (e) {
+      console.warn('Detector worker unavailable, using the main thread:', e.message);
+      this.run = await createModel(onProgress);
+    }
   }
-  async #infer() {
-    const { tf } = this;
-    const input = tf.tidy(() => tf.expandDims(tf.cast(tf.browser.fromPixels(this.canvas), 'int32'), 0));
-    const out = this.model.execute(input);
-    try { return await out.data(); } finally { input.dispose(); out.dispose(); }
+  #startWorker(onProgress) {
+    return new Promise((resolve, reject) => {
+      const worker = new Worker(new URL('./detector.worker.js?v=my1f93tm', import.meta.url), { type: 'module' });
+      let waiting = null;
+      const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
+      const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
+      const run = (pixels) => new Promise((ok, no) => {
+        const t = setTimeout(() => { waiting = null; no(new Error('look timed out')); }, LOOK_TIMEOUT);
+        waiting = { ok: (v) => { clearTimeout(t); ok(v); }, no: (e) => { clearTimeout(t); no(e); } };
+        worker.postMessage({ pixels: pixels.buffer }, [pixels.buffer]);
+      });
+      worker.onmessage = ({ data }) => {
+        if (data.progress !== undefined) onProgress(data.progress);
+        else if (data.ready) { clearTimeout(timer); resolve(run); }
+        else if (data.raw) { waiting?.ok(data.raw); waiting = null; }
+        else if (data.error) { if (waiting) { waiting.no(new Error(data.error)); waiting = null; } else fail(data.error); }
+      };
+      worker.onerror = (e) => { e.preventDefault(); fail(e.message || 'worker did not start'); };
+      worker.postMessage({ load: true });
+    });
   }
   /**
    * Looks only at the square around the crosshair, so people far away stay big enough to detect.
@@ -61,11 +50,11 @@ export class Detector {
     const size = Math.min(usedWide ? wide : narrow, vw, vh);
     const crop = { x: (vw - size) / 2, y: (vh - size) / 2, size };
     const t0 = performance.now();
-    const g = this.ctx, k = SIZE / size;
-    g.setTransform(1, 0, 0, 1, SIZE / 2, SIZE / 2);
-    g.rotate((rotate * Math.PI) / 180); g.scale(k, k);
-    g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2);
-    const raw = await this.#infer();
+    // The crop is centred, so it is the same square of the raw frame whichever way up the picture is.
+    const g = this.ctx, half = SIZE / 2;
+    g.setTransform(1, 0, 0, 1, half, half); g.rotate((rotate * Math.PI) / 180);
+    g.drawImage(video, (video.videoWidth - size) / 2, (video.videoHeight - size) / 2, size, size, -half, -half, SIZE, SIZE);
+    const raw = await this.run(g.getImageData(0, 0, SIZE, SIZE).data);
     const found = decode(raw, crop);
     const onCrosshair = found.some(({ box: b }) => b.x0 < vw / 2 && b.x1 > vw / 2 && b.y0 < vh / 2 && b.y1 > vh / 2);
     this.ms = performance.now() - t0;

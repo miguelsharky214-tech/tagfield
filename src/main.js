@@ -1,10 +1,10 @@
-import { Match, WEAPONS } from './match.js';
-import { Detector } from './detector.js';
-import { pickTarget } from './hit.js';
-import { BlasterView } from './blaster.js';
-import { Fx } from './fx.js';
-import { openCamera, closeCamera } from './camera.js';
-import { sfx, unlock, buzz } from './audio.js';
+import { Match, WEAPONS } from './match.js?v=my1f93tm';
+import { Detector } from './detector.js?v=my1f93tm';
+import { pickTarget } from './hit.js?v=my1f93tm';
+import { BlasterView } from './blaster.js?v=my1f93tm';
+import { Fx } from './fx.js?v=my1f93tm';
+import { openCamera, closeCamera } from './camera.js?v=my1f93tm';
+import { sfx, unlock, buzz } from './audio.js?v=my1f93tm';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -41,13 +41,17 @@ const aimedAt = () => {
 };
 
 /* ---------- loading ---------- */
-let ready = null, busy = false;
+let ready = null, busy = false, loaded = false, progress = 0;
 function load() {
-  ready ??= detector.load((f) => { $('bar').style.width = `${Math.round(f * 100)}%`; if (f >= 1) $('bar').style.width = 0; })
+  ready ??= detector.load((f) => { progress = f; $('bar').style.width = f < 1 ? `${Math.round(f * 100)}%` : 0; showProgress(); })
+    .then(() => { loaded = true; })
     .catch((e) => { ready = null; console.error(e); throw new Error(`The person detector didn’t load. Check your connection and tap Start again. (${e.message})`); });
   return ready;
 }
 load().catch(() => {});
+function showProgress() {
+  if (document.body.dataset.screen === 'count' && !loaded) $('loading').textContent = progress < 0.85 ? `Loading ${Math.round((progress / 0.85) * 100)}%` : 'Almost ready';
+}
 
 /* ---------- menu ---------- */
 let chosen = 'carbine';
@@ -65,10 +69,8 @@ $('start').addEventListener('click', async () => {
   try {
     $('startLabel').textContent = 'Starting camera';
     await openCamera(video);
-    $('startLabel').textContent = 'Loading detector';
-    await load();
     await startRound();
-  } catch (e) { $('note').textContent = e.message; $('note').className = 'bad'; }
+  } catch (e) { toMenu(); $('note').textContent = e.message; $('note').className = 'bad'; }
   busy = false; $('start').removeAttribute('aria-busy'); $('startLabel').textContent = 'Start round';
 });
 
@@ -80,10 +82,13 @@ async function startRound() {
   drawAmmo(); $('scan').disabled = false; $('scan').querySelector('em').textContent = match.scans;
   $('reloading').classList.remove('show');
   screen_('count'); layout();
+  const mine = match; $('count').textContent = '';
+  // The camera is already live behind this, so a slow first load never looks like a freeze.
+  if (!loaded) { $('loading').hidden = false; showProgress(); $('turnHint').hidden = !turn; }
+  try { await load(); } finally { $('loading').hidden = true; $('turnHint').hidden = true; }
+  if (match !== mine) return;
   detector.start(video, sides);
   navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {});
-  const mine = match;
-  $('count').textContent = '';
   if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; if (match !== mine) return; }
   for (const n of [3, 2, 1]) { $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 700)); if (match !== mine) return; }
   sfx.go(); last = performance.now(); screen_('play');
@@ -131,11 +136,12 @@ function finish(s) {
   showSheet(record ? 'New best' : 'Time', [...rows(s), ['Best score', Math.max(best, s.score)]], 'Play again', startRound);
 }
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
-$('quit').addEventListener('click', () => {
+function toMenu() {
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
-});
+}
+$('quit').addEventListener('click', toMenu);
 $('pause').addEventListener('click', pause);
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
