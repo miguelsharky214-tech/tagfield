@@ -13,7 +13,9 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #cam{object-fit:cover;transform:scale(var(--zoom,1))}
 #fx{z-index:1}#gun{z-index:3}#scope{z-index:2}
 [data-screen=menu]{background:var(--orange)}
-[data-screen=menu] :is(#cam,#fx,#scope,#hud){display:none}
+[data-screen=menu] :is(#fx,#scope,#hud){display:none}
+/* Not display:none: iPhone Safari may refuse to start a camera video that isn't laid out. */
+[data-screen=menu] #cam{opacity:0}
 
 /* Menu */
 #menu{display:none;position:absolute;inset:0;z-index:4;padding:var(--t) var(--r) var(--b) var(--l);color:var(--ink);align-items:center;touch-action:pan-y;overflow-y:auto}

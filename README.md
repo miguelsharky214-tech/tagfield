@@ -7,7 +7,7 @@ AR laser tag for phone browsers. Point your camera at a friend, line up the cros
 The camera needs an `https` address (or `localhost`).
 
 - **On a computer:** `npm start`, then open http://localhost:5173. Needs Node 18 or newer.
-- **On a phone:** put the folder on any static host with https, such as Cloudflare Pages, Netlify or Vercel. There is no build step: the output folder is the repo root. GitHub Pages works too, but from a private repo it needs a paid GitHub plan.
+- **On a phone:** open https://miguelsharky214-tech.github.io/tagfield/ in Safari or Chrome. GitHub Pages serves it from `main`, with no build step, so every push updates it.
 
 Phones play best held sideways. Aim at a person who has agreed to play.
 

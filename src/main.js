@@ -34,7 +34,7 @@ const aimedAt = () => {
 let ready = null, busy = false;
 function load() {
   ready ??= detector.load((f) => { $('bar').style.width = `${Math.round(f * 100)}%`; if (f >= 1) $('bar').style.width = 0; })
-    .catch((e) => { ready = null; console.error(e); throw new Error('The person detector didn’t load. Check your connection and tap Start again.'); });
+    .catch((e) => { ready = null; console.error(e); throw new Error(`The person detector didn’t load. Check your connection and tap Start again. (${e.message})`); });
   return ready;
 }
 load().catch(() => {});
@@ -71,7 +71,7 @@ async function startRound() {
   $('reloading').classList.remove('show');
   screen_('count'); layout();
   detector.start(video, sides);
-  try { wake = await navigator.wakeLock?.request('screen'); } catch {}
+  navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {});
   const mine = match;
   for (const n of [3, 2, 1]) { $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 700)); if (match !== mine) return; }
   sfx.go(); last = performance.now(); screen_('play');
