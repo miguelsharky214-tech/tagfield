@@ -1,0 +1,11 @@
+{
+  "name": "tagfield",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AR laser tag for phone browsers",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes serve -l 5173 .",
+    "test": "node --test"
+  }
+}

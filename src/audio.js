@@ -1,0 +1,43 @@
+// Every sound is synthesised, so there are no audio files to load or license.
+let ac, out, noise;
+export function unlock() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    out = ac.createDynamicsCompressor(); out.connect(ac.destination);
+    noise = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  ac.resume();
+}
+function tone(type, f0, f1, dur, vol, when = 0) {
+  if (!ac) return;
+  const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(out); o.start(t); o.stop(t + dur);
+}
+function burst(freq, q, dur, vol, when = 0, type = 'bandpass') {
+  if (!ac) return;
+  const t = ac.currentTime + when, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur);
+}
+export const sfx = {
+  fire(weapon) {
+    if (weapon === 'marksman') {
+      burst(900, 0.5, 0.45, 0.7, 0, 'lowpass'); tone('sawtooth', 1500, 60, 0.32, 0.35); tone('sine', 130, 38, 0.4, 0.7);
+      burst(3200, 3, 0.05, 0.3, 0.38); burst(2200, 3, 0.06, 0.35, 0.52);
+    } else { burst(1700, 0.7, 0.09, 0.4); tone('sawtooth', 1100, 160, 0.09, 0.2); tone('sine', 170, 55, 0.1, 0.45); }
+  },
+  empty() { burst(3500, 4, 0.03, 0.3); },
+  hit(zone) { tone('square', zone === 'head' ? 2300 : 1500, zone === 'head' ? 2100 : 1350, 0.05, 0.16); if (zone === 'head') tone('square', 2900, 2700, 0.08, 0.14, 0.05); },
+  tagged() { [660, 880, 1320].forEach((f, i) => tone('triangle', f, f, 0.16, 0.35, i * 0.07)); },
+  reload() { burst(1800, 4, 0.05, 0.4); burst(1200, 3, 0.08, 0.5, 0.65); burst(2600, 4, 0.05, 0.45, 1.25); },
+  swap() { burst(1500, 2, 0.08, 0.3); burst(2400, 4, 0.04, 0.3, 0.14); },
+  scan() { tone('sine', 520, 1560, 0.5, 0.3); tone('sine', 1560, 1560, 0.35, 0.12, 0.45); },
+  tick() { tone('square', 980, 980, 0.05, 0.12); },
+  go() { tone('square', 1480, 1480, 0.25, 0.16); },
+  over() { [880, 660, 440].forEach((f, i) => tone('triangle', f, f, 0.25, 0.35, i * 0.16)); },
+};
+export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} };

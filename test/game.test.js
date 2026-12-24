@@ -1,0 +1,73 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { zoneAt, pickTarget } from '../src/hit.js';
+import { decode, Tracker, iou } from '../src/tracks.js';
+import { Match, WEAPONS, RESPAWN_MS } from '../src/match.js';
+
+// A standing person: shoulders 40 px apart, nose at (100, 50).
+function person(dx = 0, size = 1) {
+  const P = [[100, 50], [96, 47], [104, 47], [91, 49], [109, 49], [80, 80], [120, 80], [70, 115], [130, 115], [65, 148], [135, 148], [87, 150], [113, 150], [86, 205], [114, 205], [85, 260], [115, 260]];
+  const kp = P.map(([x, y]) => ({ x: x * size + dx, y: y * size, s: 0.9 }));
+  return { score: 0.9, kp, box: { x0: 60 * size + dx, x1: 140 * size + dx, y0: 35 * size, y1: 268 * size } };
+}
+
+test('shots land on the right zone', () => {
+  const p = person();
+  assert.equal(zoneAt(p, 100, 48), 'head');
+  assert.equal(zoneAt(p, 100, 115), 'body');
+  assert.equal(zoneAt(p, 86, 230), 'limb');
+  assert.equal(zoneAt(p, 100, 235), null, 'between the legs is a miss');
+  assert.equal(zoneAt(p, 200, 115), null);
+});
+test('torso still counts when the hips are out of frame', () => {
+  const p = person(); p.kp[11].s = p.kp[12].s = 0;
+  assert.equal(zoneAt(p, 100, 110), 'body');
+});
+test('legs the detector missed still count inside the body box', () => {
+  const p = person(); p.kp[13].s = p.kp[14].s = 0;
+  assert.equal(zoneAt(p, 100, 235), 'limb');
+  assert.equal(zoneAt(p, 62, 235), null, 'but not at the edge of the box');
+});
+test('the closer person takes the hit when two overlap', () => {
+  const near = person(-100, 2), far = person();
+  assert.equal(pickTarget([far, near], 100, 115).person, near);
+});
+test('decode maps the crop back to camera pixels and drops weak finds', () => {
+  const raw = new Float32Array(6 * 56);
+  for (let i = 0; i < 17; i++) raw.set([0.5, 0.25, 0.8], i * 3);
+  raw.set([0.1, 0.2, 0.9, 0.4, 0.7], 51); raw[56 + 55] = 0.1;
+  const out = decode(raw, { x: 300, y: 10, size: 400 });
+  assert.equal(out.length, 1);
+  assert.ok(Math.abs(out[0].kp[0].x - 400) < 0.01 && Math.abs(out[0].kp[0].y - 210) < 0.01);
+});
+test('ids stay with a person while they move, and survive a short dropout', () => {
+  const t = new Tracker(), id = t.update([person()], 0, 1000)[0].id;
+  assert.equal(t.update([person(40)], 60, 1000)[0].id, id);
+  t.update([], 120, 1000);
+  assert.equal(t.update([person(90)], 700, 1000)[0].id, id);
+  const two = t.update([person(500), person(95)], 760, 1000);
+  assert.equal(two[1].id, id); assert.notEqual(two[0].id, id);
+  assert.notEqual(t.update([person(95)], 9000, 1000)[0].id, id);
+});
+test('iou', () => assert.equal(iou({ x0: 0, y0: 0, x1: 2, y1: 1 }, { x0: 1, y0: 0, x1: 3, y1: 1 }), 1 / 3));
+
+test('five carbine body hits tag a player out, and they come back', () => {
+  const m = new Match(); let tagged = 0; m.addEventListener('tagged', () => tagged++);
+  for (let i = 0; i < 5; i++) { assert.ok(m.fire({ id: 1, zone: 'body' })); m.tick(100); }
+  assert.equal(tagged, 1); assert.ok(m.isOut(1)); assert.equal(m.stats.score, 150);
+  m.fire({ id: 1, zone: 'body' }); assert.equal(m.stats.hits, 5, 'no points for someone already out');
+  m.tick(RESPAWN_MS); assert.equal(m.shieldOf(1), 100);
+});
+test('one marksman head tag is enough', () => {
+  const m = new Match({ weapon: 'marksman' }); m.fire({ id: 1, zone: 'head' }); assert.equal(m.stats.headTags, 1);
+});
+test('fire rate, magazine and reload', () => {
+  const m = new Match(); m.fire(null); assert.equal(m.fire(null), false, 'too soon');
+  for (let i = 1; i < WEAPONS.carbine.mag; i++) { m.tick(100); assert.ok(m.fire(null)); }
+  m.tick(100); assert.equal(m.fire(null), false); assert.ok(m.isReloading());
+  m.tick(WEAPONS.carbine.reloadMs); assert.equal(m.ammo.carbine, 35);
+});
+test('the round ends once', () => {
+  const m = new Match({ seconds: 1 }); let n = 0; m.addEventListener('over', () => n++);
+  m.tick(1000); m.tick(1000); assert.equal(n, 1); assert.equal(m.fire(null), false);
+});
