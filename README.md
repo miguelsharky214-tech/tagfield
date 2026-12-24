@@ -36,19 +36,25 @@ Run the tests with `npm test`. Run `npm run bump` before pushing, so phones neve
 
 ## Limits today
 
-- Solo only: your phone keeps the score, and the person you tag sees nothing.
+- Two players at most. With two, anyone the camera sees counts as your opponent, so play where nobody else is around.
 - Ids are guesses from position. Someone who leaves view for more than 1.5 seconds comes back with a full shield.
 - Low light, heavy zoom and very distant people make detection weaker.
 - The detector also accepts people on posters and TV screens.
 
-## Plan for multiplayer (2 to 4 friends, room code)
+## Playing a friend
 
-1. **Room server.** A small WebSocket server holds each room: players, shields, clock. `match.js` moves there almost unchanged, so phones can't invent their own score.
-2. **Join.** One player creates a room and shares a 4-letter code. Phones send "I fired and hit target X, zone Y"; the server checks it and tells the tagged phone, which flashes, buzzes and locks its blaster for 3 seconds.
-3. **Who did I hit?** The camera sees *a person*, not *which player*. With two players it can only be the other one. For three or four, each player gets a team-coloured band or shirt, and the game compares the colour on the detected torso with the players in the room.
-4. **Fairness.** The server checks fire rate, ammo and whether the shooter was already out.
+Tap **Play a friend**, create a room and send the link or the 4-letter code. First to 5 tags wins. When you are tagged, your screen turns orange and your blaster locks for 3 seconds, then you get a full shield and 1 second of protection.
 
-Start with step 1 and 2 for two players, then add colours.
+| File | Job |
+| --- | --- |
+| `server/room.js` | Match rules: shields, tags, ammo and fire rate. The server decides every hit |
+| `server/worker.js` | Cloudflare Worker with one Durable Object per room code. It never receives video |
+| `src/net.js`, `src/versus.js` | The phone's side: connection, reconnecting, and the match |
+| `src/config.js` | Address of the live server |
+
+To try it locally, run `npm run server` and `npm start` in two terminals. To deploy, import this repo in Cloudflare (Workers & Pages, Create application) with the default settings; every push to `main` then updates the server. If the game moves to another address, add it to `ALLOWED_ORIGINS` in `wrangler.jsonc`.
+
+**Next, for 3 or 4 players:** the camera sees *a person*, not *which player*. Give each player a coloured band or shirt, compare the colour on the detected torso with the players in the room, and send that player with each shot.
 
 ## Third-party parts
 

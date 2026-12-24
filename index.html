@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my1f93tm">
+<link rel="stylesheet" href="styles.css?v=my1fpol5">
 </head>
 <body data-screen="menu">
 
@@ -29,7 +29,7 @@
 
 
 <section id="hud" aria-label="Game controls">
-  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div></div>
+  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div><div id="mine" role="img" aria-label="Your shield"><i></i></div></div>
   <div class="top right"><div id="ammo"><b>35</b><span>/35</span></div><div id="rounds"></div><small id="gunName"></small></div>
   <div id="feed" role="status"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
@@ -42,6 +42,8 @@
   <button class="act" id="fire">Fire</button>
 </section>
 <div id="count" aria-live="assertive"></div>
+<div id="hurt"></div>
+<div id="out" role="status" hidden><b>Tagged out</b><span></span></div>
 <div id="loading" role="status" hidden></div>
 <div id="turnHint" role="status" hidden><svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="20" rx="4"/><path d="M11 21v6"/></svg>Hold your phone sideways</div>
 
@@ -57,7 +59,7 @@
 </div>
 
 <main id="menu">
-  <div class="panel">
+  <div class="panel" id="home">
     <h1>Tagfield</h1>
     <p class="lede">Real people, light blasters. Drain a shield to tag them out.</p>
     <div class="weapons" role="radiogroup" aria-label="Starting blaster">
@@ -69,11 +71,29 @@
       <button role="radio" data-seconds="180" aria-checked="false">3 min</button>
       <button role="radio" data-seconds="0" aria-checked="false">No limit</button>
     </div>
-    <button id="start"><span id="startLabel">Start round</span><i id="bar"></i></button>
+    <button id="start"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
+    <button id="friend" class="dark">Play a friend</button>
     <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video stays on this phone.</p>
+  </div>
+  <div class="panel" id="join" hidden>
+    <h2>Play a friend</h2>
+    <label>Your name<input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player"></label>
+    <button id="create" class="light">Create a room</button>
+    <form id="joinForm"><label>Or enter their code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD"></label><button class="dark">Join</button></form>
+    <p class="msg" id="joinMsg" role="status"></p>
+    <button class="link" id="joinBack">Back</button>
+  </div>
+  <div class="panel" id="room" hidden>
+    <p class="lede">Room code</p>
+    <div id="bigCode"></div>
+    <button id="share" class="dark">Send link to a friend</button>
+    <ul id="players"></ul>
+    <button id="ready" class="light">I’m ready</button>
+    <p class="msg" id="roomMsg" role="status"></p>
+    <button class="link" id="leave">Leave room</button>
   </div>
 </main>
 
-<script type="module" src="src/main.js?v=my1f93tm"></script>
+<script type="module" src="src/main.js?v=my1fpol5"></script>
 </body>
 </html>

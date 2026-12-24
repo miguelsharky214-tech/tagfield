@@ -1,10 +1,13 @@
-import { Match, WEAPONS } from './match.js?v=my1f93tm';
-import { Detector } from './detector.js?v=my1f93tm';
-import { pickTarget } from './hit.js?v=my1f93tm';
-import { BlasterView } from './blaster.js?v=my1f93tm';
-import { Fx } from './fx.js?v=my1f93tm';
-import { openCamera, closeCamera } from './camera.js?v=my1f93tm';
-import { sfx, unlock, buzz } from './audio.js?v=my1f93tm';
+import { VersusMatch } from './versus.js?v=my1fpol5';
+import { Room, createRoom } from './net.js?v=my1fpol5';
+import { SERVER } from './config.js?v=my1fpol5';
+import { Match } from './match.js?v=my1fpol5';
+import { Detector } from './detector.js?v=my1fpol5';
+import { pickTarget } from './hit.js?v=my1fpol5';
+import { BlasterView } from './blaster.js?v=my1fpol5';
+import { Fx } from './fx.js?v=my1fpol5';
+import { openCamera, closeCamera } from './camera.js?v=my1fpol5';
+import { sfx, unlock, buzz } from './audio.js?v=my1fpol5';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -71,35 +74,41 @@ $('start').addEventListener('click', async () => {
     await openCamera(video);
     await startRound();
   } catch (e) { toMenu(); $('note').textContent = e.message; $('note').className = 'bad'; }
-  busy = false; $('start').removeAttribute('aria-busy'); $('startLabel').textContent = 'Start round';
+  busy = false; $('start').removeAttribute('aria-busy'); $('startLabel').textContent = 'Start solo round';
 });
 
 /* ---------- a round ---------- */
-async function startRound() {
-  match = new Match({ seconds, weapon: chosen });
-  wire(match); fx.clear(); setAim(false);
+function setStage(m) {
+  match = m; wire(match); fx.clear(); setAim(false);
   gun.mode = 'play'; gun.select(chosen, false); $('feed').replaceChildren();
   drawAmmo(); $('scan').disabled = false; $('scan').querySelector('em').textContent = match.scans;
   $('reloading').classList.remove('show');
   screen_('count'); layout();
-  const mine = match; $('count').textContent = '';
+  $('count').textContent = '';
+  hud.classList.toggle('versus', !!m.versus);
+}
+async function startRound() {
+  setStage(new Match({ seconds, weapon: chosen }));
+  const mine = match;
   // The camera is already live behind this, so a slow first load never looks like a freeze.
   if (!loaded) { $('loading').hidden = false; showProgress(); $('turnHint').hidden = !turn; }
   try { await load(); } finally { $('loading').hidden = true; $('turnHint').hidden = true; }
   if (match !== mine) return;
   detector.start(video, sides);
-  navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {});
+  stayAwake();
   if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; if (match !== mine) return; }
   for (const n of [3, 2, 1]) { $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 700)); if (match !== mine) return; }
   sfx.go(); last = performance.now(); screen_('play');
   if (document.hidden) pause();
 }
 
+const stayAwake = () => navigator.wakeLock?.request('screen').then((w) => { wake = w; }).catch(() => {});
+
 function wire(m) {
   const on = (t, f) => m.addEventListener(t, (e) => f(e.detail));
   on('fire', () => { gun.fire(); sfx.fire(m.weapon); buzz(m.weapon === 'marksman' ? 45 : 14); drawAmmo(); });
   on('hit', (d) => { fx.marker(d.zone, d.shield === 0); fx.damage(d.damage, d.zone); fx.sparks(); fx.shield(d.id); sfx.hit(d.zone); });
-  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(d.zone === 'head' ? 'Head tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
+  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${m.foe.name}` : d.zone === 'head' ? 'Head tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
   on('reload', ({ ms }) => { gun.reload(ms); sfx.reload(); setAim(false); const r = $('reloading'); r.style.setProperty('--ms', `${ms}ms`); r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); });
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
@@ -128,7 +137,11 @@ function showSheet(title, rows, primary, action) {
   $('primary').textContent = primary; onPrimary = action; firing = false; $('fire').classList.remove('on'); screen_('sheet');
 }
 const rows = (s) => [['Score', s.score], ['Tags', s.tags], ['Head tags', s.headTags], ['Accuracy', s.shots ? `${Math.round((s.hits / s.shots) * 100)}%` : '0%']];
-function pause() { if (playing()) showSheet('Paused', rows(match.stats), 'Resume', () => { last = performance.now(); screen_('play'); }); }
+function pause() {
+  if (!playing()) return;
+  if (match.versus) { showSheet('Match still on', versusRows(), 'Resume', () => screen_(match.live ? 'play' : 'count')); return; }
+  showSheet('Paused', rows(match.stats), 'Resume', () => { last = performance.now(); screen_('play'); });
+}
 function finish(s) {
   const best = +store.get('tagfield.best') || 0, record = s.score > best;
   if (record) store.set('tagfield.best', s.score);
@@ -137,6 +150,7 @@ function finish(s) {
 }
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 function toMenu() {
+  leaveRoom(); $('out').hidden = true;
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
@@ -145,6 +159,120 @@ $('quit').addEventListener('click', toMenu);
 $('pause').addEventListener('click', pause);
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+/* ---------- playing a friend ---------- */
+let room = null, seen = null;
+const panel = (id) => { for (const p of ['home', 'join', 'room']) $(p).hidden = p !== id; };
+const hashCode = () => (location.hash.slice(1).toUpperCase().match(/^[A-Z]{4}$/) || [''])[0];
+function openJoin() {
+  panel('join'); $('name').value = store.get('tagfield.name') || ''; $('code').value = hashCode();
+  $('joinMsg').textContent = SERVER ? '' : 'Two-player isn’t switched on yet.';
+}
+$('friend').addEventListener('click', openJoin);
+$('joinBack').addEventListener('click', () => panel('home'));
+$('code').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+$('create').addEventListener('click', async () => {
+  if (!SERVER || busy) return;
+  busy = true; $('joinMsg').textContent = 'Creating a room…';
+  try { enter(await createRoom()); } catch (e) { $('joinMsg').textContent = e.message; }
+  busy = false;
+});
+$('joinForm').addEventListener('submit', (e) => {
+  e.preventDefault(); if (!SERVER) return;
+  const code = $('code').value; document.activeElement?.blur();
+  if (code.length === 4) enter(code); else $('joinMsg').textContent = 'The code is four letters.';
+});
+function enter(code) {
+  const name = $('name').value.trim(); store.set('tagfield.name', name);
+  room?.leave(); room = new Room(code, name); seen = null;
+  const mine = room, on = (t, f) => mine.addEventListener(t, (e) => { if (room === mine) f(e.detail); });
+  $('bigCode').textContent = code; $('players').replaceChildren(); $('roomMsg').textContent = 'Connecting…'; setReady(false); panel('room');
+  history.replaceState(null, '', `#${code}`);
+  on('state', onState);
+  on('hit', (d) => match?.confirmed?.(d));
+  on('ouch', ouch);
+  on('lost', () => { $('roomMsg').textContent = 'Reconnecting…'; if (match?.versus) say('Reconnecting…'); });
+  on('refused', (why) => { room = null; history.replaceState(null, '', location.pathname); if (match) toMenu(); openJoin(); $('joinMsg').textContent = why; });
+}
+function leaveRoom() { if (!room) return; room.leave(); room = null; seen = null; history.replaceState(null, '', location.pathname); panel('home'); }
+$('leave').addEventListener('click', () => { leaveRoom(); closeCamera(video); });
+$('share').addEventListener('click', async () => {
+  const url = `${location.origin}${location.pathname}#${room.code}`;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Tagfield', text: `Join my Tagfield room: ${room.code}`, url });
+    else { await navigator.clipboard.writeText(url); $('roomMsg').textContent = 'Link copied.'; }
+  } catch (e) { if (e.name !== 'AbortError') $('roomMsg').textContent = `Tell them the code: ${room.code}`; }
+});
+let isReady = false;
+function setReady(on) { isReady = on; $('ready').textContent = on ? 'Waiting for your friend' : 'I’m ready'; $('ready').classList.toggle('waiting', on); }
+$('ready').addEventListener('click', async () => {
+  if (busy || !room) return;
+  if (isReady) { setReady(false); room.send('ready', { value: false }); return; }
+  const mine = room;
+  busy = true; unlock(); lockLandscape();
+  try {
+    $('ready').textContent = 'Starting camera'; await openCamera(video);
+    $('ready').textContent = 'Getting ready…'; await load();
+    if (room === mine) { setReady(true); room.send('ready', { value: true }); }
+  } catch (e) { setReady(false); $('roomMsg').textContent = e.message; }
+  busy = false;
+});
+
+function onState(s) {
+  const before = seen; seen = s.phase;
+  $('players').replaceChildren(...[[s.me, ' (you)'], [s.foe, '']].map(([p, tail]) => {
+    const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('span');
+    b.textContent = p ? p.name + tail : 'Waiting for a friend'; i.textContent = !p ? '' : !p.connected ? 'Offline' : p.ready ? 'Ready' : 'Not ready';
+    li.append(b, i); return li;
+  }));
+  $('roomMsg').textContent = s.foe ? `First to ${s.goal} tags wins.` : 'Send them the link or the code.';
+  if (s.phase === 'countdown' && before !== 'countdown') startVersus(s);
+  else if (s.phase === 'live' && !match?.versus) { room.leave(); room = null; toMenu(); openJoin(); $('joinMsg').textContent = 'The page reloaded in the middle of a match. Join a new room to play again.'; return; }
+  if (!match?.versus) return;
+  match.apply(s);
+  if (s.phase === 'live' && before === 'countdown') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); if (document.body.dataset.screen === 'count') screen_('play'); }
+  if (s.phase === 'over' && before !== 'over') endVersus(s);
+  if (s.phase === 'over' && s.foe?.ready) say('');
+  if (s.phase === 'lobby') { const gone = !s.foe; backToRoom(); if (gone) $('roomMsg').textContent = 'Your friend left the match.'; }
+  if (s.foe && !s.foe.connected && s.phase === 'live') say(`${s.foe.name} lost connection`);
+}
+async function startVersus(s) {
+  setReady(false); setStage(new VersusMatch({ room, weapon: chosen })); match.apply(s); $('out').hidden = true;
+  detector.start(video, sides); stayAwake();
+  const mine = match, begins = performance.now() + s.startsIn;
+  $('turnHint').hidden = !turn;
+  for (const n of [3, 2, 1]) {
+    await new Promise((r) => setTimeout(r, Math.max(0, begins - n * 1000 - performance.now())));
+    if (match !== mine || document.body.dataset.screen !== 'count' || mine.live) return;
+    $('turnHint').hidden = true; $('count').textContent = n; sfx.tick();
+  }
+}
+function ouch(d) {
+  if (!match?.versus) return;
+  match.me.shield = d.shield;
+  const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on');
+  if (d.tagged) { sfx.out(); buzz([80, 60, 160]); setAim(false); firing = false; $('fire').classList.remove('on'); } else { sfx.ouch(); buzz(40); }
+}
+function drawVersus() {
+  $('clock').textContent = `${match.me.tags} – ${match.foe.tags}`;
+  $('score').textContent = `You vs ${match.foe.name}`;
+  $('mine').firstChild.style.width = `${match.me.shield}%`; $('mine').classList.toggle('low', match.me.shield <= 35);
+  const out = match.live && match.out, box = $('out');
+  if (box.hidden === out) { box.hidden = !out; if (!out) sfx.go(); }
+  if (out) box.lastChild.textContent = `Back in ${Math.ceil((match.outUntil - performance.now()) / 1000)}`;
+}
+const versusRows = () => [['You', match.me.tags], [match.foe.name, match.foe.tags], ['Head tags', match.stats.headTags], ['Accuracy', match.stats.shots ? `${Math.round((match.stats.hits / match.stats.shots) * 100)}%` : '0%']];
+function endVersus(s) {
+  match.over = true; $('out').hidden = true; setAim(false);
+  if (s.won) sfx.tagged(); else sfx.over();
+  showSheet(s.won ? 'You win' : `${s.foe?.name ?? 'They'} won`, versusRows(), 'Rematch', () => { backToRoom(); $('ready').click(); });
+}
+// Back to the lobby with the room and the camera still open.
+function backToRoom() {
+  match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('count').textContent = '';
+  gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false);
+}
+if (hashCode()) openJoin();
 
 /* ---------- controls ---------- */
 function shoot() {
@@ -180,9 +308,10 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   const mode = document.body.dataset.screen;
   if (mode === 'play') {
-    match.tick(dt * 1000);
+    if (!match.versus) match.tick(dt * 1000);
     if (firing && match.spec.auto) shoot();
   }
+  if (match?.versus) match.tick(dt * 1000); // a match against a friend doesn't wait for anyone
   if (mode !== 'sheet') gun.render(dt);
   if (!match) return;
   const want = aiming ? match.spec.zoom : 1;
@@ -193,8 +322,11 @@ function frame(now) {
   const scoped = aiming && match.weapon === 'marksman' && gun.aim > 0.8;
   $('scope').classList.toggle('show', scoped); hud.classList.toggle('scoped', scoped);
   hud.classList.toggle('dot', aiming && match.weapon === 'carbine');
-  $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);
-  $('score').textContent = match.stats.score;
+  if (match.versus) drawVersus();
+  else {
+    $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);
+    $('score').textContent = `${match.stats.score} pts`;
+  }
   const t = aimedAt(), live = !!t && !match.isOut(t.id);
   $('cross').classList.toggle('live', live); $('lock').classList.toggle('show', live && match.shieldOf(t.id) < 100);
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;

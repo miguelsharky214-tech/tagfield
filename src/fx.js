@@ -1,5 +1,5 @@
 // 2D layer above the camera: beams, hit markers, and the light shield that wraps a tagged player.
-import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my1f93tm';
+import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my1fpol5';
 
 const ICE = '#8fe9ff', ORANGE = '#ff5a1f', WHITE = '#ffffff';
 const ok = (k) => k.s >= MIN_KP;

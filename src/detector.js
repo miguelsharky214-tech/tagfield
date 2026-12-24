@@ -1,6 +1,6 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, Tracker } from './tracks.js?v=my1f93tm';
-import { createModel, SIZE } from './model.js?v=my1f93tm';
+import { decode, Tracker } from './tracks.js?v=my1fpol5';
+import { createModel, SIZE } from './model.js?v=my1fpol5';
 
 const LOAD_TIMEOUT = 60_000, LOOK_TIMEOUT = 4000;
 
@@ -20,19 +20,20 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my1f93tm', import.meta.url), { type: 'module' });
-      let waiting = null;
+      const worker = new Worker(new URL('./detector.worker.js?v=my1fpol5', import.meta.url), { type: 'module' });
+      let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
       const run = (pixels) => new Promise((ok, no) => {
         const t = setTimeout(() => { waiting = null; no(new Error('look timed out')); }, LOOK_TIMEOUT);
-        waiting = { ok: (v) => { clearTimeout(t); ok(v); }, no: (e) => { clearTimeout(t); no(e); } };
-        worker.postMessage({ pixels: pixels.buffer }, [pixels.buffer]);
+        waiting = { id: ++id, ok: (v) => { clearTimeout(t); ok(v); }, no: (e) => { clearTimeout(t); no(e); } };
+        worker.postMessage({ id, pixels: pixels.buffer }, [pixels.buffer]);
       });
       worker.onmessage = ({ data }) => {
         if (data.progress !== undefined) onProgress(data.progress);
         else if (data.ready) { clearTimeout(timer); resolve(run); }
-        else if (data.raw) { waiting?.ok(data.raw); waiting = null; }
+        else if (data.id && data.id !== waiting?.id) return; // an answer to a look we gave up on
+        else if (data.raw) { waiting.ok(data.raw); waiting = null; }
         else if (data.error) { if (waiting) { waiting.no(new Error(data.error)); waiting = null; } else fail(data.error); }
       };
       worker.onerror = (e) => { e.preventDefault(); fail(e.message || 'worker did not start'); };

@@ -54,13 +54,13 @@ export class Match extends EventTarget {
     this.ammo[this.weapon]--; this.stats.shots++;
     this.nextShotAt = this.elapsed + 60000 / this.spec.rpm;
     this.emit('fire');
-    if (target) this.#hit(target);
+    if (target) this.hitTarget(target);
     return true;
   }
   shieldOf(id) { return this.targets.get(id)?.shield ?? 100; }
   isOut(id) { return !!this.targets.get(id)?.outUntil; }
 
-  #hit({ id, zone }) {
+  hitTarget({ id, zone }) {
     const t = this.targets.get(id) ?? { shield: 100, outUntil: 0 };
     if (t.outUntil) return;
     const damage = Math.round(this.spec.damage * ZONE[zone]);

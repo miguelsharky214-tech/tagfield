@@ -49,17 +49,39 @@ h1{font-size:clamp(52px,15vh,92px);font-weight:700;line-height:.82;letter-spacin
 @media(max-aspect-ratio:23/20){#menu{align-items:flex-end}.panel{width:100%;max-width:460px;margin:auto auto 0;padding-top:40vh}h1{font-size:clamp(64px,22vw,110px)}}
 @media(max-height:400px) and (min-aspect-ratio:23/20){.panel{gap:8px}h1{font-size:52px}.lede{font-size:17px}.weapons button{min-height:44px;padding:5px 12px}.weapons b{font-size:18px}.weapons span{font-size:14px}#start{min-height:48px;font-size:22px}#note{font-size:14px}.rounds button{min-height:40px}}
 
+/* Playing a friend */
+.panel[hidden]{display:none}
+.panel h2{margin:0;font-size:clamp(40px,11vh,64px)}
+.dark,.light{min-height:52px;padding:0 18px;font-size:22px;font-weight:700}.dark{background:var(--ink);color:var(--bone)}.light{background:var(--bone);color:var(--ink)}
+.light.waiting{background:#e85514}
+.panel label{display:grid;gap:3px;font-weight:700}
+.panel input{-webkit-user-select:text;user-select:text;touch-action:auto;font:700 24px/1 "Barlow Condensed",sans-serif;color:var(--ink);background:#ffe3d3;border:0;border-radius:0;padding:0 12px;height:50px;width:100%}
+.panel input::placeholder{color:#14110f80}.panel input:focus{outline:3px solid var(--ink)}
+#code{letter-spacing:.18em;text-transform:uppercase}
+#joinForm{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}#joinForm .dark{height:50px;min-height:0}
+.link{justify-self:start;min-height:44px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.msg{margin:0;font-weight:700;min-height:1.35em}
+#bigCode{font-size:clamp(72px,24vh,120px);line-height:.8;font-weight:700;letter-spacing:.06em}
+#players{list-style:none;margin:0;padding:0;font-size:20px}#players li{display:flex;justify-content:space-between;padding:7px 0;border-top:2px solid #14110f33}
+@media(max-height:400px) and (min-aspect-ratio:23/20){.dark,.light{min-height:44px;font-size:20px}#bigCode{font-size:64px}#players li{padding:4px 0}.panel input,#joinForm .dark{height:44px}}
+@media(max-aspect-ratio:23/20){#join,#room{padding-top:26vh}}
+
 /* Heads-up display */
 #hud{position:absolute;inset:0;z-index:5;text-shadow:0 1px 3px #000a}
 [data-screen=count] #hud,[data-screen=sheet] #hud{pointer-events:none}
 .top{position:absolute;top:var(--t);display:flex;gap:10px;line-height:1}
 .left{left:var(--l);align-items:center}
 #pause{width:44px;height:44px;border-radius:50%;background:#14110f73}#pause svg{width:22px;margin:auto;display:block;stroke-width:2.6}
-#clock{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}#score{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}#score::after{content:" pts"}
+#clock{display:block;font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}#score{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
 .right{right:var(--r);flex-direction:column;align-items:flex-end;gap:5px}
 #ammo b{font-size:42px;font-weight:700;font-variant-numeric:tabular-nums;line-height:.85}#ammo span{font-size:20px;font-weight:600}
 #ammo.low b{color:var(--hot)}
 #rounds{display:flex;gap:2px;height:9px}#rounds i{width:3px;background:#fff;box-shadow:0 0 2px #000}#rounds.big i{width:14px}#rounds i.off{background:#ffffff40}
+#mine{display:none;width:110px;height:10px;background:#14110f99;margin-left:6px}#mine i{display:block;height:100%;background:var(--ice);transition:width .12s}#mine.low i{background:var(--hot)}
+.versus #mine{display:block}
+#hurt{position:absolute;inset:0;z-index:5;pointer-events:none;opacity:0;box-shadow:inset 0 0 70px 26px var(--hot)}#hurt.on{animation:hurt .35s}@keyframes hurt{from{opacity:.95}}
+#out{position:absolute;inset:0;z-index:6;display:grid;place-content:center;text-align:center;background:#ff5a1fd9;color:var(--ink)}#out[hidden]{display:none}
+#out b{font-size:min(26cqh,110px);line-height:1.1}#out span{font-size:34px;font-weight:700}
 #gunName{font-size:16px;font-weight:600}
 .act{position:absolute;display:grid;place-items:center;border-radius:50%;border:2px solid #fffc;background:#14110f59;width:84px;height:84px;font-size:21px;font-weight:700;text-shadow:inherit}
 .act.small{width:56px;height:56px}.act svg{width:26px;filter:drop-shadow(0 1px 2px #000a)}

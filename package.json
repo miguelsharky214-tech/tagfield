@@ -7,6 +7,7 @@
   "scripts": {
     "start": "npx --yes serve -l 5173 .",
     "test": "node --test",
+    "server": "npx --yes wrangler dev --port 8787",
     "bump": "node tools/bump.mjs"
   }
 }

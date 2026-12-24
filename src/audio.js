@@ -38,6 +38,8 @@ export const sfx = {
   scan() { tone('sine', 520, 1560, 0.5, 0.3); tone('sine', 1560, 1560, 0.35, 0.12, 0.45); },
   tick() { tone('square', 980, 980, 0.05, 0.12); },
   go() { tone('square', 1480, 1480, 0.25, 0.16); },
+  ouch() { tone('sawtooth', 320, 90, 0.16, 0.4); burst(600, 1, 0.1, 0.4); },
+  out() { tone('sawtooth', 420, 50, 0.7, 0.5); tone('square', 210, 40, 0.7, 0.25); },
   over() { [880, 660, 440].forEach((f, i) => tone('triangle', f, f, 0.25, 0.35, i * 0.16)); },
 };
 export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} };

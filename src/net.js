@@ -1,0 +1,46 @@
+// Talks to the room server and quietly reconnects, since phones drop the line whenever the player switches app.
+import { SERVER } from './config.js?v=my1fpol5';
+
+export const WHY = {
+  missing: 'No room with that code. Check it, or create a new one.',
+  full: 'That room already has two players.',
+  bad: 'Couldn’t join. Reload the page and try again.',
+};
+const token = () => {
+  let t = null; try { t = sessionStorage.getItem('tagfield.pid'); } catch {}
+  if (!t) { t = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); try { sessionStorage.setItem('tagfield.pid', t); } catch {} }
+  return t;
+};
+export async function createRoom() {
+  const r = await fetch(`${SERVER}/create`, { method: 'POST' }).catch(() => null);
+  if (!r?.ok) throw new Error('Couldn’t reach the room server. Check your connection and try again.');
+  return (await r.json()).code;
+}
+
+export class Room extends EventTarget {
+  constructor(code, name) { super(); this.code = code; this.name = name; this.pid = token(); this.closed = false; this.tries = 0; this.state = null; this.#open(); }
+  #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+  #open() {
+    const q = new URLSearchParams({ pid: this.pid, name: this.name });
+    const ws = this.ws = new WebSocket(`${SERVER.replace(/^http/, 'ws')}/room/${this.code}?${q}`);
+    let heard = Date.now();
+    const beat = setInterval(() => {
+      if (Date.now() - heard > 12000) ws.close(); else if (ws.readyState === 1) ws.send('{"t":"ping"}');
+    }, 4000);
+    ws.onmessage = (e) => {
+      heard = Date.now();
+      const m = JSON.parse(e.data);
+      if (m.t === 'refused') { this.closed = true; this.#emit('refused', WHY[m.why] || WHY.bad); return; }
+      if (m.t === 'state') { this.tries = 0; this.state = m; }
+      if (m.t !== 'pong') this.#emit(m.t, m);
+    };
+    ws.onclose = () => {
+      clearInterval(beat);
+      if (this.closed || this.ws !== ws) return;
+      this.#emit('lost');
+      setTimeout(() => { if (!this.closed && this.ws === ws) this.#open(); }, Math.min(5000, 400 * 2 ** this.tries++));
+    };
+  }
+  send(t, data) { if (this.ws.readyState === 1) this.ws.send(JSON.stringify({ t, ...data })); }
+  leave() { this.send('leave'); this.closed = true; setTimeout(() => this.ws.close(), 200); }
+}
