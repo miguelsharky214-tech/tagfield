@@ -5,6 +5,8 @@ export const WEAPONS = {
 };
 export const ZONE = { head: 1.7, body: 1, limb: 0.65 };
 export const RESPAWN_MS = 3000;
+// Thrown gear: how many per match, and what happens when it goes off, FUSE_MS after the throw.
+export const GEAR = { grenade: { count: 2, damage: 70 }, flash: { count: 2, ms: 3000 } }, FUSE_MS = 1500, THROW_GAP_MS = 700;
 const SCANS = 3;
 
 export class Match extends EventTarget {
@@ -13,6 +15,8 @@ export class Match extends EventTarget {
     this.length = seconds ? seconds * 1000 : Infinity;
     this.weapon = weapon;
     this.ammo = Object.fromEntries(Object.entries(WEAPONS).map(([k, w]) => [k, w.mag]));
+    this.gear = Object.fromEntries(Object.entries(GEAR).map(([k, g]) => [k, g.count]));
+    this.thrown = []; this.nextThrowAt = 0;
     this.scans = SCANS; this.targets = new Map();
     this.elapsed = 0; this.over = false; this.reloadUntil = 0; this.nextShotAt = 0;
     this.stats = { shots: 0, hits: 0, tags: 0, headTags: 0, streak: 0, bestStreak: 0, score: 0 };
@@ -28,6 +32,8 @@ export class Match extends EventTarget {
     if (this.reloadUntil && this.elapsed >= this.reloadUntil) {
       this.reloadUntil = 0; this.ammo[this.weapon] = this.spec.mag; this.emit('reloaded');
     }
+    const due = this.thrown.filter((b) => this.elapsed >= b.boomAt);
+    if (due.length) { this.thrown = this.thrown.filter((b) => !due.includes(b)); for (const b of due) this.emit('boom', b); }
     for (const [id, t] of this.targets) if (t.outUntil && this.elapsed >= t.outUntil) this.targets.delete(id);
     if (this.elapsed >= this.length) { this.over = true; this.emit('over', this.stats); }
   }
@@ -57,16 +63,33 @@ export class Match extends EventTarget {
     if (target) this.hitTarget(target);
     return true;
   }
+  /** `at` is where it lands, in camera pixels. The caller keeps moving it as the camera turns. */
+  throwIt(kind, at) {
+    if (this.over || !this.gear[kind] || this.elapsed < this.nextThrowAt) return false;
+    this.gear[kind]--; this.nextThrowAt = this.elapsed + THROW_GAP_MS;
+    this.thrown.push({ kind, at: { ...at }, thrownAt: this.elapsed, boomAt: this.elapsed + FUSE_MS });
+    this.emit('throw', { kind });
+    return true;
+  }
+  /** Something went off next to these people (tracked ids). */
+  blast(kind, ids) {
+    for (const id of ids) {
+      if (this.isOut(id)) continue;
+      if (kind === 'grenade') this.hurt(id, 'blast', GEAR.grenade.damage);
+      else { this.stats.score += 25; this.emit('flashed', { id }); }
+    }
+  }
   shieldOf(id) { return this.targets.get(id)?.shield ?? 100; }
   isOut(id) { return !!this.targets.get(id)?.outUntil; }
 
-  hitTarget({ id, zone }) {
+  hitTarget({ id, zone }) { this.hurt(id, zone, Math.round(this.spec.damage * ZONE[zone])); }
+  hurt(id, zone, damage) {
     const t = this.targets.get(id) ?? { shield: 100, outUntil: 0 };
     if (t.outUntil) return;
-    const damage = Math.round(this.spec.damage * ZONE[zone]);
     t.shield = Math.max(0, t.shield - damage);
     this.targets.set(id, t);
-    this.stats.hits++; this.stats.score += zone === 'head' ? 15 : 10;
+    if (zone !== 'blast') this.stats.hits++;
+    this.stats.score += zone === 'head' ? 15 : 10;
     this.emit('hit', { id, zone, damage, shield: t.shield });
     if (t.shield === 0) {
       t.outUntil = this.elapsed + RESPAWN_MS;

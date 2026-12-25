@@ -1,8 +1,9 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, decodeFaint, Tracker } from './tracks.js?v=my2m27o0';
-import { createModel, SIZE } from './model.js?v=my2m27o0';
+import { decode, decodeFaint, Tracker } from './tracks.js?v=my2n8cfu';
+import { createModel, SIZE } from './model.js?v=my2n8cfu';
 
-import { lookOf } from './outfit.js?v=my2m27o0';
+import { outline, shift } from './pan.js?v=my2n8cfu';
+import { lookOf } from './outfit.js?v=my2n8cfu';
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.min(a.s, b.s) });
 /** Is this person standing the right way up, with shoulders clearly above hips? */
@@ -17,7 +18,7 @@ export class Detector {
   constructor() {
     this.people = []; this.wide = false; this.at = -Infinity; this.ms = 0; this.running = false;
     this.tracker = new Tracker();
-    this.wantLooks = false; this.onPeople = () => {}; // clothes are only read when a match or a scan needs them
+    this.wantLooks = false; this.onPeople = () => {}; this.wantPan = () => false; this.onPan = () => {}; this.last = null; // clothes are only read when a match or a scan needs them
     this.canProbe = false; this.onSideways = () => {}; this.settle(false);
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
@@ -54,7 +55,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my2m27o0', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my2n8cfu', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
@@ -86,6 +87,11 @@ export class Detector {
     const crop = { x: (vw - size) / 2, y: (vh - size) / 2, size };
     const t0 = performance.now();
     const px = this.#grab(video, size, rotate), keep = this.wantLooks && px.slice(); // the original is handed to the worker
+    if (this.wantPan()) {
+      const now = outline(px, SIZE), was = this.last;
+      if (was && was.size === size && was.rotate === rotate) { const s = shift(was.now, now); this.onPan(s.x * size, s.y * size); }
+      this.last = { now, size, rotate };
+    } else this.last = null;
     const found = decodeFaint(await this.run(px), crop);
     if (keep) for (const p of found) p.look = lookOf(keep, SIZE, p.kp.map((k) => ({ x: ((k.x - crop.x) / size) * SIZE, y: ((k.y - crop.y) / size) * SIZE, s: k.s })));
     if (!zoomed) await this.#checkTurn(video, size, rotate, found);

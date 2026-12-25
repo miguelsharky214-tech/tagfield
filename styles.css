@@ -76,6 +76,11 @@ h1{font-size:clamp(52px,15vh,92px);font-weight:700;line-height:.82;letter-spacin
 @media(max-height:400px) and (min-aspect-ratio:23/20){.dark,.light{min-height:44px;font-size:20px}#bigCode{font-size:64px}.panel input,#joinForm .dark{height:44px}}
 @media(max-aspect-ratio:23/20){#join,#room{padding-top:26vh}}
 
+.powered{margin:0;font-size:16px;font-weight:600}.powered b{font-weight:700}
+#menu .powered{position:absolute;right:var(--r);bottom:var(--b);font-size:18px}
+@media(max-aspect-ratio:23/20){#menu .powered{bottom:auto;top:var(--t)}}
+#sheet .powered{text-align:center;margin-top:10px;color:#d9d2c5}
+
 /* Heads-up display */
 #hud{position:absolute;inset:0;z-index:5;text-shadow:0 1px 3px #000a}
 [data-screen=count] #hud,[data-screen=sheet] #hud{pointer-events:none}
@@ -89,20 +94,25 @@ h1{font-size:clamp(52px,15vh,92px);font-weight:700;line-height:.82;letter-spacin
 #rounds{display:flex;gap:2px;height:9px}#rounds i{width:3px;background:#fff;box-shadow:0 0 2px #000}#rounds.big i{width:14px}#rounds i.off{background:#ffffff40}
 #mine{display:none;width:110px;height:10px;background:#14110f99;margin-left:6px}#mine i{display:block;height:100%;background:var(--ice);transition:width .12s}#mine.low i{background:var(--hot)}
 .versus #mine{display:block}
+#grenade{right:calc(var(--r) + 14px);bottom:calc(var(--b) + 136px)}#flash{right:calc(var(--r) + 88px);bottom:calc(var(--b) + 136px)}
+#blind{position:absolute;inset:0;z-index:5;pointer-events:none;display:grid;place-content:center;text-align:center;background:#fffdf6;color:var(--ink)}#blind[hidden]{display:none}
+#blind b{font-size:min(20cqh,84px);line-height:1.1}#blind span{font-size:26px;font-weight:600}
 #hurt{position:absolute;inset:0;z-index:5;pointer-events:none;opacity:0;box-shadow:inset 0 0 70px 26px var(--hot)}#hurt.on{animation:hurt .35s}@keyframes hurt{from{opacity:.95}}
 #out{position:absolute;inset:0;z-index:6;display:grid;place-content:center;text-align:center;background:#ff5a1fd9;color:var(--ink)}#out[hidden]{display:none}
 #out b{font-size:min(26cqh,110px);line-height:1.1}#out span{font-size:34px;font-weight:700}
 #gunName{font-size:16px;font-weight:600}
 .act{position:absolute;display:grid;place-items:center;border-radius:50%;border:2px solid #fffc;background:#14110f59;width:84px;height:84px;font-size:21px;font-weight:700;text-shadow:inherit}
-.act.small{width:56px;height:56px}.act svg{width:26px;filter:drop-shadow(0 1px 2px #000a)}
+.act.small{width:58px;height:58px}.act .f{fill:currentColor;stroke:none}.act.small svg{width:32px}.act.small span{position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);font-size:16px;line-height:1;white-space:nowrap;text-shadow:0 0 3px #000,0 1px 4px #000}
+#swap svg{width:40px}#swap[data-to=carbine] [data-gun=marksman],#swap[data-to=marksman] [data-gun=carbine]{display:none}
+#grenade{background:#ff5a1f8c}#flash{background:#f4efe659}.act svg{width:26px;filter:drop-shadow(0 1px 2px #000a)}
 .act.on{background:var(--bone);color:var(--ink);text-shadow:none}
 #fire{right:calc(var(--r) + 10px);bottom:calc(var(--b) + 12px);width:98px;height:98px;background:#ff5a1fd9;border-color:#fff;font-size:26px}
 #fire.on{background:#fff;color:var(--hot)}
-#swap{right:calc(var(--r) + 118px);bottom:calc(var(--b) + 6px)}
+#swap{right:calc(var(--r) + 122px);bottom:calc(var(--b) + 24px)}
 #aim{left:calc(var(--l) + 10px);bottom:calc(var(--b) + 12px)}
-#reload{left:calc(var(--l) + 106px);bottom:calc(var(--b) + 6px)}
-#scan{left:calc(var(--l) + 24px);bottom:calc(var(--b) + 108px)}
-#scan em{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--bone);color:var(--ink);font:700 15px/22px "Barlow Condensed",sans-serif;text-shadow:none}
+#reload{left:calc(var(--l) + 110px);bottom:calc(var(--b) + 24px)}
+#scan{left:calc(var(--l) + 23px);bottom:calc(var(--b) + 122px)}
+#scan em,#grenade em,#flash em{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:var(--bone);color:var(--ink);font:700 15px/22px "Barlow Condensed",sans-serif;text-shadow:none}
 .act:disabled{opacity:.4}
 #cross{position:absolute;left:50%;top:50%;--g:9px;transition:opacity .1s}
 #cross i{position:absolute;background:#fff;box-shadow:0 0 0 1px #0007}

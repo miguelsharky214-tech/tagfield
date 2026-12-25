@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my2m27o0">
+<link rel="stylesheet" href="styles.css?v=my2n8cfu">
 </head>
 <body data-screen="menu">
 
@@ -36,9 +36,11 @@
   <div id="lock"><i></i></div>
   <div id="reloading"><span>Reloading</span><i></i></div>
   <button class="act" id="aim">Aim</button>
-  <button class="act small" id="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.2-5.1M19 3v5h-5"/></svg></button>
-  <button class="act small" id="scan" aria-label="Scan for people"><svg viewBox="0 0 24 24"><path d="M12 12l5-5M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4"/></svg><em>3</em></button>
-  <button class="act small" id="swap" aria-label="Swap blaster"><svg viewBox="0 0 24 24"><path d="M4 8h14l-4-4M20 16H6l4 4"/></svg></button>
+  <button class="act small" id="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path class="f" d="M9.2 8.2h5.6l-.5 8.6H9.7z"/><path d="M20 12a8 8 0 1 1-2.6-5.9M20 2.8v4.4h-4.4"/></svg><span>Reload</span></button>
+  <button class="act small" id="scan" aria-label="Find people"><svg viewBox="0 0 24 24"><circle class="f" cx="12" cy="8.6" r="2.9"/><path class="f" d="M6.8 18.2c0-3.3 2.3-5.3 5.2-5.3s5.2 2 5.2 5.3z"/><path d="M2.5 7V2.5H7M17 2.5h4.5V7M21.5 17v4.5H17M7 21.5H2.5V17"/></svg><em>3</em><span>Find people</span></button>
+  <button class="act small" id="swap" aria-label="Swap blaster"><svg viewBox="0 0 24 24"><g data-gun="carbine"><path class="f" d="M1 9.2h6V7.6h4.6V6h3v1.6H18v1.2h5v2.6h-4.4l.6 4.4h-2.6l-.8-4h-2l.5 5.6h-3L11 11.8H7.4L5.8 13H1z"/></g><g data-gun="marksman"><path class="f" d="M.5 9.8h8.3V8.6H7V6.2h8.6v2.4h-1.8v1.2h4.4l5.3.8v4l-4.8-1.4-.6 2.6h-2.3l.3-2.8h-3.6v2h-2.4v-2H.5z"/></g></svg><span>Swap</span></button>
+  <button class="act small" id="grenade" aria-label="Throw a grenade"><svg viewBox="0 0 24 24"><path class="f" d="M9.3 4h4.4v3H9.3z"/><path d="M13.7 5h3.2l1.7 5.2"/><circle cx="6.6" cy="5" r="2.1"/><path class="f" fill-rule="evenodd" d="M11.5 8c4 0 6.6 2.8 6.6 6.8S15.300 22 11.500 22 4.900 18.800 4.900 14.800 7.500 8 11.500 8zM10.800 9.600v11h1.400v-11zM6.300 12.300v1.300h10.400v-1.300zM6.300 16.600v1.300h10.400v-1.300z"/></svg><em>2</em><span>Grenade</span></button>
+  <button class="act small" id="flash" aria-label="Throw a flashbang"><svg viewBox="0 0 24 24"><path class="f" d="M12 1.500l2.200 5.800 5.700-2.500-2.500 5.700 5.800 2.200-5.800 2.200 2.500 5.700-5.700-2.500L12 23.900l-2.200-5.800-5.700 2.500 2.500-5.700L.800 12.700l5.800-2.200L4.100 4.800l5.700 2.500z" transform="translate(0 -.7)"/></svg><em>2</em><span>Flash</span></button>
   <button class="act" id="fire">Fire</button>
 </section>
 <div id="count" aria-live="assertive"></div>
@@ -47,6 +49,7 @@
   <button id="scanStop">Cancel</button>
 </div>
 <div id="hurt"></div>
+<div id="blind" role="status" hidden><b>Flashed</b><span>Stand still until you can see</span></div>
 <div id="out" role="status" hidden><b>Tagged out</b><span></span></div>
 <div id="loading" role="status" hidden></div>
 <div id="turnHint" role="status" hidden><svg viewBox="0 0 48 48"><rect x="6" y="14" width="36" height="20" rx="4"/><path d="M11 21v6"/></svg>Hold your phone sideways</div>
@@ -79,6 +82,7 @@
     <button id="start"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
     <button id="friend" class="dark">Play with friends</button>
     <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video stays on this phone.</p>
+    <p class="powered">Powered by <b>iWarehouse</b></p>
   </div>
   <div class="panel" id="join" hidden>
     <h2>Play with friends</h2>
@@ -97,8 +101,9 @@
     <ul id="players"></ul>
     <button class="link" id="leave">Leave room</button>
   </div>
+  <p class="powered">Powered by <b>iWarehouse</b></p>
 </main>
 
-<script type="module" src="src/main.js?v=my2m27o0"></script>
+<script type="module" src="src/main.js?v=my2n8cfu"></script>
 </body>
 </html>

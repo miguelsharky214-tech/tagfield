@@ -82,10 +82,14 @@ export class Room extends DurableObject {
     if (m.t === 'reload') { this.game.reload(pid, m.weapon, now); return; }
     if (m.t === 'fire') {
       const hit = this.game.fire(pid, m, now);
-      if (!hit) return;
-      const { by, to, ...rest } = hit;
-      this.send(by, { t: 'hit', ...rest }); this.send(to, { t: 'ouch', ...rest });
-      if (hit.tagged) { this.all({ t: 'feed', from: hit.from, name: hit.name }); this.push(); this.ctx.waitUntil(this.save()); }
+      if (hit) this.report([hit]);
+      return;
+    }
+    if (m.t === 'throw') { this.game.throwIt(pid, m.kind, now); return; }
+    if (m.t === 'blast') {
+      const done = this.game.blast(pid, m, now);
+      for (const f of done) if (f.flash) { this.send(f.by, { t: 'flashed', id: f.id, name: f.name }); this.send(f.to, { t: 'blind', from: f.from, ms: f.flash }); }
+      this.report(done.filter((h) => !h.flash));
       return;
     }
     if (m.t === 'ready') this.game.ready(pid, m.value, now);
@@ -94,6 +98,13 @@ export class Room extends DurableObject {
     else if (m.t === 'kick') { const out = this.game.kick(pid, m.id, now), s = out && this.sockets.get(out); if (s) { this.sockets.delete(out); s.send('{"t":"refused","why":"kicked"}'); s.close(4000, 'kicked'); } }
     else if (m.t === 'leave') { this.game.leave(pid, now); this.sockets.delete(pid); ws.close(1000, 'left'); } else return;
     this.push(); this.ctx.waitUntil(this.save());
+  }
+  report(hits) {
+    for (const { by, to, ...rest } of hits) {
+      this.send(by, { t: 'hit', ...rest }); this.send(to, { t: 'ouch', ...rest });
+      if (rest.tagged) this.all({ t: 'feed', from: rest.from, name: rest.name });
+    }
+    if (hits.some((h) => h.tagged)) { this.push(); this.ctx.waitUntil(this.save()); }
   }
   send(pid, data) { try { this.sockets.get(pid)?.send(JSON.stringify(data)); } catch {} }
   all(data) { for (const pid of this.sockets.keys()) this.send(pid, data); }

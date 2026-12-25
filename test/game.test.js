@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneAt, pickTarget } from '../src/hit.js';
+import { zoneAt, pickTarget, inBlast } from '../src/hit.js';
 import { decode, Tracker, iou } from '../src/tracks.js';
-import { Match, WEAPONS, RESPAWN_MS } from '../src/match.js';
+import { Match, WEAPONS, RESPAWN_MS, FUSE_MS } from '../src/match.js';
 
 // A standing person: shoulders 40 px apart, nose at (100, 50).
 function person(dx = 0, size = 1) {
@@ -104,4 +104,21 @@ test('outfits: same clothes match, different ones do not, and strangers are nobo
   const who = new Identifier(), players = [{ id: 1, look: red }, { id: 2, look: blue }];
   for (let i = 0; i < 5; i++) who.observe([{ id: 7, look: dressed([190, 45, 35], [42, 44, 50], 0.85) }, { id: 8, look: dressed([60, 170, 70], [235, 235, 230]) }], players, i * 50);
   assert.equal(who.who(7, players).id, 1); assert.equal(who.who(8, players), null);
+});
+
+test('a grenade takes 70 from everyone near it, and two are enough for a tag', () => {
+  const m = new Match(); let booms = 0; m.addEventListener('boom', (e) => { booms++; m.blast(e.detail.kind, [1, 2]); });
+  assert.ok(m.throwIt('grenade', { x: 5, y: 5 })); assert.equal(m.throwIt('grenade', { x: 5, y: 5 }), false, 'not two at once');
+  m.tick(FUSE_MS - 1); assert.equal(booms, 0); m.tick(1); assert.equal(booms, 1); assert.equal(m.shieldOf(1), 30); assert.equal(m.shieldOf(2), 30);
+  m.throwIt('grenade', { x: 5, y: 5 }); m.tick(FUSE_MS); assert.ok(m.isOut(1) && m.isOut(2)); assert.equal(m.stats.tags, 2); assert.equal(m.stats.hits, 0, 'accuracy is about shots');
+  m.tick(5000); assert.equal(m.throwIt('grenade', { x: 0, y: 0 }), false, 'only two');
+});
+test('blast reach grows with how close the person is', () => {
+  const p = person(); assert.ok(inBlast(p, 100, 260)); assert.ok(inBlast(p, 200, 250)); assert.ok(!inBlast(p, 330, 250)); assert.ok(inBlast(person(-100, 2), 330, 500));
+});
+test('camera movement is measured, and a blank wall counts as none', async () => {
+  const { outline, shift } = await import('../src/pan.js');
+  const S = 256, scene = (ox, oy, flat) => { const px = new Uint8ClampedArray(S * S * 4); for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const u = x - ox, v = y - oy, l = flat ? 120 : 120 + 50 * Math.sin(u / 9) * Math.cos(v / 23) + (u > 90 && u < 130 ? 60 : 0) + (v > 150 ? -50 : 0); px.fill(l, (y * S + x) * 4, (y * S + x) * 4 + 3); } return outline(px, S); };
+  const m = shift(scene(0, 0), scene(24, -10)); assert.ok(Math.abs(m.x * S - 24) < 2, `x ${m.x * S}`); assert.ok(Math.abs(m.y * S + 10) < 2, `y ${m.y * S}`);
+  const w = shift(scene(0, 0, 1), scene(24, 0, 1)); assert.equal(w.x, 0); assert.equal(w.y, 0);
 });

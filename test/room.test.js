@@ -102,3 +102,18 @@ test('only the host can remove a player, and an unready one leaving can start th
 test('someone offline does not hold up the lobby and is not in the match', () => {
   const g = crowd(4); g.drop('p3'); for (const p of ['p0', 'p1', 'p2']) g.ready(p, true, 0); assert.equal(g.phase, 'countdown'); assert.equal(g.players.length, 3);
 });
+
+test('grenades hurt only enemies near them, once per throw, after the fuse', () => {
+  const g = teams(6), id = (p) => g.players.find((q) => q.pid === p).id, all = g.players.map((p) => p.id);
+  assert.deepEqual(g.blast('p0', { kind: 'grenade', to: all }, 6000), [], 'nothing was thrown');
+  assert.ok(g.throwIt('p0', 'grenade', 6000)); assert.deepEqual(g.blast('p0', { kind: 'grenade', to: all }, 6500), [], 'too soon');
+  const hits = g.blast('p0', { kind: 'grenade', to: [id('p1'), id('p2'), id('p3'), id('p1')] }, 7500);
+  assert.deepEqual(hits.map((h) => [h.to, h.shield]), [['p1', 30], ['p3', 30]]); assert.deepEqual(g.blast('p0', { kind: 'grenade', to: all }, 7600), []);
+  assert.ok(g.throwIt('p0', 'grenade', 8000)); assert.equal(g.blast('p0', { kind: 'grenade', to: [id('p1')] }, 9500)[0].tagged, true); assert.equal(g.score(0), 1);
+  assert.equal(g.throwIt('p0', 'grenade', 12000), false, 'only two'); assert.equal(g.throwIt('p0', 'constructor', 12000), false);
+});
+test('a flashbang blinds without damage, and still goes off if the thrower is tagged', () => {
+  const g = live(); g.throwIt('a', 'flash', 6000); tag(g, 'b', 6100);
+  const f = g.blast('a', { kind: 'flash', to: [2] }, 7500); assert.equal(f[0].flash, 3000); assert.equal(f[0].to, 'b'); assert.equal(g.view('b', 7500).me.shield, 100);
+  assert.equal(g.throwIt('a', 'flash', 7600), false, 'not while tagged out');
+});

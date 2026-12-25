@@ -1,6 +1,6 @@
 // A match with friends. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my2m27o0';
-import { Identifier, unpack } from './outfit.js?v=my2m27o0';
+import { Match } from './match.js?v=my2n8cfu';
+import { Identifier, unpack } from './outfit.js?v=my2n8cfu';
 
 export const TEAMS = [{ name: 'Orange', color: '#ff7a3d' }, { name: 'Blue', color: '#5cb3ff' }];
 
@@ -44,11 +44,20 @@ export class VersusMatch extends Match {
     return true;
   }
   reload() { if (this.out || !super.reload()) return false; this.room.send('reload', { weapon: this.weapon }); return true; }
+  throwIt(kind, at) {
+    if (!this.live || this.out || !super.throwIt(kind, at)) return false;
+    this.room.send('throw', { kind }); return true;
+  }
+  blast(kind, tracks) {
+    const to = new Set();
+    for (const id of tracks) if (this.isFoe(id)) { const p = this.whoIs(id); if (!to.has(p.id)) { to.add(p.id); this.seenAs.set(p.id, id); } }
+    this.room.send('blast', { kind, to: [...to] });
+  }
   hitTarget() {} // the server decides
   confirmed({ id, name, zone, damage, shield, tagged }) {
     const p = this.teams ? this.players.find((q) => q.id === id) : this.foe, track = this.seenAs.get(id);
     if (p) p.shield = shield;
-    this.stats.hits++;
+    if (zone !== 'blast') this.stats.hits++;
     this.emit('hit', { id: track, zone, damage, shield });
     if (tagged) { if (zone === 'head') this.stats.headTags++; this.emit('tagged', { id: track, zone, name }); }
   }

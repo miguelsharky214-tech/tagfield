@@ -85,6 +85,12 @@ export function zoneAt(p, px, py) {
   return null;
 }
 
+/** Is this person close enough to something going off at (x, y)? Their height on screen is the ruler, so it works at any distance. */
+export function inBlast(p, x, y) {
+  const tall = bodyScale(p) * 4.2, cx = (p.box.x0 + p.box.x1) / 2; // about head to toe, even when the legs are out of view
+  return Math.abs(x - cx) < tall * 0.85 && y > p.box.y0 - tall * 0.4 && y < p.box.y0 + tall * 1.5;
+}
+
 // Nearest person wins when several overlap: the biggest body is the closest one.
 export function pickTarget(people, px, py) {
   let best = null;

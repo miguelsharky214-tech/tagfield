@@ -1,14 +1,14 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2m27o0';
-import { VersusMatch, TEAMS } from './versus.js?v=my2m27o0';
-import { Room, createRoom } from './net.js?v=my2m27o0';
-import { SERVER } from './config.js?v=my2m27o0';
-import { Match } from './match.js?v=my2m27o0';
-import { Detector, isUpright } from './detector.js?v=my2m27o0';
-import { pickTarget } from './hit.js?v=my2m27o0';
-import { BlasterView } from './blaster.js?v=my2m27o0';
-import { Fx } from './fx.js?v=my2m27o0';
-import { openCamera, closeCamera } from './camera.js?v=my2m27o0';
-import { sfx, unlock, buzz } from './audio.js?v=my2m27o0';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2n8cfu';
+import { VersusMatch, TEAMS } from './versus.js?v=my2n8cfu';
+import { Room, createRoom } from './net.js?v=my2n8cfu';
+import { SERVER } from './config.js?v=my2n8cfu';
+import { Match } from './match.js?v=my2n8cfu';
+import { Detector, isUpright } from './detector.js?v=my2n8cfu';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2n8cfu';
+import { BlasterView } from './blaster.js?v=my2n8cfu';
+import { Fx } from './fx.js?v=my2n8cfu';
+import { openCamera, closeCamera } from './camera.js?v=my2n8cfu';
+import { sfx, unlock, buzz } from './audio.js?v=my2n8cfu';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -94,10 +94,12 @@ $('start').addEventListener('click', async () => {
 });
 
 /* ---------- a round ---------- */
+detector.wantPan = () => !!match?.thrown.length;
+detector.onPan = (dx, dy) => { for (const b of match?.thrown ?? []) { b.at.x += dx; b.at.y += dy; } };
 function setStage(m) {
   match = m; wire(match); fx.clear(); setAim(false);
   gun.mode = 'play'; gun.select(chosen, false); $('feed').replaceChildren();
-  drawAmmo(); $('scan').disabled = false; $('scan').querySelector('em').textContent = match.scans;
+  drawAmmo(); drawGear(); sighted = 0; $('blind').hidden = true; $('scan').disabled = false; $('scan').querySelector('em').textContent = match.scans;
   $('reloading').classList.remove('show');
   screen_('count'); layout();
   $('count').textContent = '';
@@ -124,11 +126,18 @@ function wire(m) {
   const on = (t, f) => m.addEventListener(t, (e) => f(e.detail));
   on('fire', () => { gun.fire(); sfx.fire(m.weapon); buzz(m.weapon === 'marksman' ? 45 : 14); drawAmmo(); });
   on('hit', (d) => { fx.marker(d.zone, d.shield === 0); fx.damage(d.damage, d.zone); fx.sparks(); fx.shield(d.id); sfx.hit(d.zone); });
-  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${d.name}` : d.zone === 'head' ? 'Head tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
+  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${d.name}` : d.zone === 'head' ? 'Head tag +100' : d.zone === 'blast' ? 'Grenade tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
   on('reload', ({ ms }) => { gun.reload(ms); sfx.reload(); setAim(false); const r = $('reloading'); r.style.setProperty('--ms', `${ms}ms`); r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); });
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
   on('scan', () => { fx.scan(4000); sfx.scan(); $('scan').querySelector('em').textContent = m.scans; $('scan').disabled = !m.scans; });
+  on('throw', ({ kind }) => { sfx.throwIt(); buzz(20); drawGear(); setTimeout(() => sfx.clink(), 640); });
+  on('boom', (b) => {
+    const v = view(), people = detector.fresh(2000), near = people.filter((p) => inBlast(p, b.at.x, b.at.y)), ref = near[0] ?? people[0];
+    fx.boom(b.kind, b.at, v, ref ? bodyScale(ref) * v.scale * 4.2 : sh * 0.55); sfx[b.kind](); buzz(b.kind === 'grenade' ? [60, 30, 40] : 40);
+    m.blast(b.kind, near.map((p) => p.id));
+  });
+  on('flashed', (d) => { if (d.id !== undefined) fx.flashed(d.id); say(m.versus ? `You flashed ${d.name}` : 'Flashed +25', true); });
   on('over', (s) => { sfx.over(); finish(s); });
 }
 
@@ -138,12 +147,29 @@ function say(text, big) {
   while ($('feed').children.length > 2) $('feed').firstChild.remove();
 }
 function drawAmmo() {
+  $('swap').dataset.to = match.weapon === 'carbine' ? 'marksman' : 'carbine'; // the button shows the blaster you'd get
   const n = match.ammo[match.weapon], w = match.spec, box = $('rounds');
   $('ammo').firstChild.textContent = n; $('ammo').lastChild.textContent = `/${w.mag}`;
   $('ammo').classList.toggle('low', n <= w.mag * 0.2); $('gunName').textContent = w.name; box.classList.toggle('big', w.mag < 12);
   if (box.children.length !== w.mag) box.replaceChildren(...Array.from({ length: w.mag }, () => document.createElement('i')));
   [...box.children].forEach((c, i) => c.classList.toggle('off', i < w.mag - n));
 }
+function drawGear() { for (const k of ['grenade', 'flash']) { $(k).querySelector('em').textContent = match.gear[k]; $(k).disabled = !match.gear[k]; } }
+// The match clock moves once per frame. On a slow phone it can be well behind when a button is pressed, so catch up first.
+function catchUp() { if (match?.versus) { const now = performance.now(); match.tick(Math.max(0, now - last)); last = Math.max(last, now); } }
+function toss(kind) { catchUp(); const { w, h } = picture(); match.throwIt(kind, { x: w / 2, y: h / 2 }); }
+// Flashed: one smooth fade to white and back. A second flashbang only makes it last longer, so the screen never flickers.
+let blindAt = 0, sighted = 0;
+function blind({ ms, from }) {
+  if (!match?.versus) return;
+  const now = performance.now(); if (now > sighted) blindAt = now;
+  sighted = now + ms; sfx.flash(); sfx.ringing(ms / 1000); buzz([40, 30, 40]); say(`${from} flashed you`);
+}
+function drawBlind(now) {
+  const box = $('blind'), on = !!match?.versus && now < sighted; if (box.hidden === on) box.hidden = !on;
+  if (on) box.style.opacity = Math.max(0, Math.min(1, (now - blindAt) / 180, (sighted - now) / 1100)) * (calm ? 0.93 : 1);
+}
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function setAim(on) { aiming = on; gun.aiming = on; $('aim').classList.toggle('on', on); }
 const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -166,7 +192,7 @@ function finish(s) {
 }
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 function toMenu() {
-  leaveRoom(); $('out').hidden = true;
+  leaveRoom(); $('out').hidden = true; $('blind').hidden = true;
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
@@ -208,6 +234,8 @@ function enter(code) {
   on('state', onState);
   on('hit', (d) => match?.confirmed?.(d));
   on('ouch', ouch);
+  on('blind', blind);
+  on('flashed', (d) => { if (match?.versus) match.emit('flashed', { id: match.seenAs.get(d.id), name: d.name }); });
   on('looks', () => { if (room.state) drawRoom(room.state); });
   on('feed', (d) => { if (match?.teams && d.from !== match.me.name && d.name !== match.me.name) say(`${d.from} tagged ${d.name}`); });
   on('lost', () => { $('roomMsg').textContent = 'Reconnecting…'; if (match?.versus) say('Reconnecting…'); });
@@ -341,7 +369,7 @@ function drawVersus() {
 }
 const versusRows = () => match.teams ? [['Us', match.scores[match.me.team]], ['Them', match.scores[1 - match.me.team]], ['Your tags', match.me.tags], ['Times out', match.me.outs]] : [['You', match.me.tags], [match.foe.name, match.foe.tags], ['Head tags', match.stats.headTags], ['Accuracy', match.stats.shots ? `${Math.round((match.stats.hits / match.stats.shots) * 100)}%` : '0%']];
 function endVersus(s) {
-  match.over = true; $('out').hidden = true; setAim(false);
+  match.over = true; $('out').hidden = true; $('blind').hidden = true; setAim(false);
   if (s.won) sfx.tagged(); else sfx.over();
   const teams = s.mode === 'teams', best = [...s.players].sort((a, b) => b.tags - a.tags)[0];
   const title = !teams ? (s.won ? 'You win' : `${s.foe?.name ?? 'They'} won`) : s.won === null ? 'Draw' : `${TEAMS[s.won ? s.me.team : 1 - s.me.team].name} wins`;
@@ -349,7 +377,7 @@ function endVersus(s) {
 }
 // Back to the lobby with the room and the camera still open.
 function backToRoom() {
-  match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('count').textContent = '';
+  match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('blind').hidden = true; $('count').textContent = '';
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false); if (room?.state) drawRoom(room.state);
 }
 if (hashCode()) openJoin();
@@ -372,9 +400,11 @@ press('aim', () => { if (!match.isReloading()) setAim(!aiming); });
 press('reload', () => match.reload());
 press('swap', () => match.swap());
 press('scan', () => match.scan());
+press('grenade', () => toss('grenade'));
+press('flash', () => toss('flash'));
 addEventListener('keydown', (e) => {
   if (!playing() || e.repeat) return;
-  const k = { ' ': () => { e.preventDefault(); firing = true; shoot(); }, f: () => setAim(!aiming), r: () => match.reload(), q: () => match.swap(), e: () => match.scan(), Escape: pause }[e.key];
+  const k = { ' ': () => { e.preventDefault(); firing = true; shoot(); }, f: () => setAim(!aiming), r: () => match.reload(), q: () => match.swap(), e: () => match.scan(), g: () => toss('grenade'), b: () => toss('flash'), Escape: pause }[e.key];
   if (k && !(e.key === ' ' && e.target.tagName === 'BUTTON')) k();
 });
 addEventListener('keyup', (e) => { if (e.key === ' ') firing = false; });
@@ -385,7 +415,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const gone = Math.max(0, now - last) / 1000, dt = Math.min(0.1, gone); last = Math.max(last, now);
   const mode = document.body.dataset.screen;
   if (mode === 'play') {
     if (!match.versus) match.tick(dt * 1000);
@@ -393,7 +423,7 @@ function frame(now) {
   }
   if (mode === 'scan') { placeVideo(); fx.draw(detector.fresh(), view(), null); }
   if (mode === 'sheet' && match) placeVideo(); // so rotating the camera shows at once
-  if (match?.versus) match.tick(dt * 1000); // a match against a friend doesn't wait for anyone
+  if (match?.versus) match.tick(gone * 1000); // a match against a friend doesn't wait for anyone
   if (mode !== 'sheet' && mode !== 'scan') gun.render(dt);
   if (!match) return;
   const want = aiming ? match.spec.zoom : 1;
@@ -402,6 +432,7 @@ function frame(now) {
   const scoped = aiming && match.weapon === 'marksman' && gun.aim > 0.8;
   $('scope').classList.toggle('show', scoped); hud.classList.toggle('scoped', scoped);
   hud.classList.toggle('dot', aiming && match.weapon === 'carbine');
+  drawBlind(now);
   if (match.versus) drawVersus();
   else {
     $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);

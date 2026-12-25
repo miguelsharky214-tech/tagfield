@@ -18,8 +18,12 @@ Rounds are always landscape. Hold the phone sideways, even with rotation lock on
 | Reload | Circular arrow | R |
 | Swap blaster | Two arrows | Q |
 | Scan for people | Radar | E |
+| Throw a grenade | Canister | G |
+| Throw a flashbang | Burst | B |
 
 Everyone has a 100-point shield. Head tags do 1.7× damage and arms or legs 0.65×. At zero they are tagged out for 3 seconds.
+
+Everyone has 2 grenades and 2 flashbangs per match. They land where the crosshair points and go off after 1.5 seconds. A grenade takes 70 shield from every enemy the camera sees near it. A flashbang turns their screen white for 3 seconds.
 
 ## How it works
 
@@ -28,6 +32,7 @@ Everyone has a 100-point shield. Head tags do 1.7× damage and arms or legs 0.65
 | `src/detector.js`, `src/detector.worker.js`, `src/model.js` | Run MoveNet on the camera image in a background thread, on the phone. No video is uploaded |
 | `src/tracks.js` | Gives each person a stable id between frames |
 | `src/hit.js` | Decides whether the crosshair is on a head, body or limb |
+| `src/pan.js` | Follows camera movement, so a grenade stays on its spot |
 | `src/match.js` | Rules, ammo, shields and score, with no screen or camera code |
 | `src/blaster.js`, `src/fx.js`, `src/audio.js` | 3D blasters, effects and synthesised sound |
 | `src/main.js` | Screens, controls and the frame loop |
@@ -60,8 +65,6 @@ With three or more, everyone's outfit is scanned in the lobby so the game can te
 | `src/config.js` | Address of the live server |
 
 To try it locally, run `npm run server` and `npm start` in two terminals. To deploy, import this repo in Cloudflare (Workers & Pages, Create application) with the default settings; every push to `main` then updates the server. If the game moves to another address, add it to `ALLOWED_ORIGINS` in `wrangler.jsonc`.
-
-**Next:** grenades.
 
 ## Third-party parts
 

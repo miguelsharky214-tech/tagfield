@@ -1,7 +1,7 @@
 // The rules of a match with friends: a duel for two, or two teams for three to ten. No network and no clock of
 // its own: every call is told the time, so it can be tested without a server. The server's word is final;
 // phones only report what they aimed at.
-import { WEAPONS, ZONE, RESPAWN_MS } from '../src/match.js';
+import { WEAPONS, ZONE, RESPAWN_MS, GEAR, FUSE_MS, THROW_GAP_MS } from '../src/match.js';
 
 export const GOAL = 5, MAX_PLAYERS = 10, TEAM_MAX = 5, MATCH_MS = 5 * 60_000, COUNTDOWN_MS = 5000, LOOK_SIZE = 48;
 const PROTECT_MS = 1000;  // after coming back, so nobody is tagged before they can move
@@ -24,7 +24,7 @@ export class RoomGame {
     const { phase, mode, winner, liveAt, endsAt, nextId, left } = this;
     return { phase, mode, winner, liveAt, endsAt, nextId, left, players: this.players.map(({ pid, id, name, team, tags, outs, ready, look }) => ({ pid, id, name, team, tags, outs, ready, look })) };
   }
-  #body() { return { shield: 100, outUntil: 0, safeUntil: 0, ammo: freshAmmo(), nextShotAt: 0, reload: null }; }
+  #body() { return { shield: 100, outUntil: 0, safeUntil: 0, ammo: freshAmmo(), nextShotAt: 0, reload: null, gear: { grenade: GEAR.grenade.count, flash: GEAR.flash.count }, thrown: [], nextThrowAt: 0 }; }
   #get(pid) { return this.players.find((p) => p.pid === pid); }
   #size(team) { return this.players.filter((p) => p.team === team).length; }
   #smallerTeam() { return this.#size(1) < this.#size(0) ? 1 : 0; }
@@ -120,12 +120,34 @@ export class RoomGame {
     const foe = this.mode === 'duel' ? this.players.find((p) => p !== me) : this.players.find((p) => p.id === to && p.team !== me.team);
     if (!foe || !Object.hasOwn(ZONE, zone ?? '') || foe.outUntil || now < foe.safeUntil) return null;
 
-    const damage = Math.round(w.damage * ZONE[zone]);
+    return this.#hurt(me, foe, zone, Math.round(w.damage * ZONE[zone]), now);
+  }
+  throwIt(pid, kind, now) {
+    const me = this.#get(pid);
+    this.tick(now);
+    if (this.phase !== 'live' || !me || me.outUntil || !Object.hasOwn(GEAR, kind) || !me.gear[kind] || now < me.nextThrowAt - EARLY_MS) return false;
+    me.gear[kind]--; me.nextThrowAt = now + THROW_GAP_MS; me.thrown.push({ kind, at: now + FUSE_MS });
+    return true;
+  }
+  /** Something thrown earlier went off near the players `to`. Being tagged out meanwhile doesn't stop it. Returns what it did to whom. */
+  blast(pid, { kind, to }, now) {
+    this.tick(now);
+    const me = this.#get(pid);
+    if (this.phase !== 'live' || !me || !Array.isArray(to)) return [];
+    me.thrown = me.thrown.filter((b) => now < b.at + 2500);
+    const i = me.thrown.findIndex((b) => b.kind === kind && now >= b.at - EARLY_MS);
+    if (i < 0) return [];
+    me.thrown.splice(i, 1);
+    const near = this.players.filter((p) => p !== me && to.includes(p.id) && (this.mode === 'duel' || p.team !== me.team) && !p.outUntil && now >= p.safeUntil).slice(0, TEAM_MAX);
+    if (kind === 'flash') return near.map((p) => ({ by: pid, to: p.pid, id: p.id, from: me.name, name: p.name, flash: GEAR.flash.ms }));
+    return near.map((p) => this.#hurt(me, p, 'blast', GEAR.grenade.damage, now));
+  }
+  #hurt(me, foe, zone, damage, now) {
     foe.shield = Math.max(0, foe.shield - damage);
-    const hit = { by: pid, to: foe.pid, id: foe.id, from: me.name, name: foe.name, zone, damage, shield: foe.shield, tagged: foe.shield === 0 };
+    const hit = { by: me.pid, to: foe.pid, id: foe.id, from: me.name, name: foe.name, zone, damage, shield: foe.shield, tagged: foe.shield === 0 };
     if (hit.tagged) {
       foe.outUntil = now + RESPAWN_MS; foe.outs++; me.tags++;
-      if (this.mode === 'duel' && me.tags >= GOAL) this.#finish(pid);
+      if (this.mode === 'duel' && me.tags >= GOAL) this.#finish(me.pid);
     }
     return hit;
   }

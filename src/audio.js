@@ -38,6 +38,12 @@ export const sfx = {
   scan() { tone('sine', 520, 1560, 0.5, 0.3); tone('sine', 1560, 1560, 0.35, 0.12, 0.45); },
   tick() { tone('square', 980, 980, 0.05, 0.12); },
   go() { tone('square', 1480, 1480, 0.25, 0.16); },
+  throwIt() { burst(700, 0.8, 0.22, 0.35); tone('sine', 300, 700, 0.2, 0.1); },
+  clink() { tone('triangle', 2100, 1700, 0.06, 0.18); tone('triangle', 2600, 2200, 0.05, 0.12, 0.09); },
+  grenade() { burst(260, 0.4, 0.7, 0.9, 0, 'lowpass'); tone('sine', 120, 34, 0.6, 0.8); tone('sawtooth', 900, 60, 0.4, 0.22); burst(3000, 1, 0.25, 0.2, 0.03); },
+  flash() { burst(2600, 0.5, 0.16, 0.7); tone('sine', 190, 60, 0.18, 0.5); },
+  // Quiet on purpose: it plays into headphones too.
+  ringing(s) { tone('sine', 3100, 3000, s, 0.05); burst(300, 0.6, s * 0.6, 0.12, 0, 'lowpass'); },
   ouch() { tone('sawtooth', 320, 90, 0.16, 0.4); burst(600, 1, 0.1, 0.4); },
   out() { tone('sawtooth', 420, 50, 0.7, 0.5); tone('square', 210, 40, 0.7, 0.25); },
   over() { [880, 660, 440].forEach((f, i) => tone('triangle', f, f, 0.25, 0.35, i * 0.16)); },
