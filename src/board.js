@@ -1,5 +1,5 @@
 // Talks to the Drone Invasion leaderboard. Every call gives up quietly, so a bad connection never stops a game.
-import { SERVER } from './config.js?v=my32m242';
+import { SERVER } from './config.js?v=my32xoma';
 
 const pid = () => {
   let t = null; try { t = localStorage.getItem('tagfield.board'); } catch {}

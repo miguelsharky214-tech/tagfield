@@ -101,10 +101,10 @@ h1{font-size:clamp(52px,15vh,92px);font-weight:700;line-height:.82;letter-spacin
 #out{position:absolute;inset:0;z-index:6;display:grid;place-content:center;text-align:center;background:#ff5a1fd9;color:var(--ink)}#out[hidden]{display:none}
 #out b{font-size:min(26cqh,110px);line-height:1.1}#out span{font-size:34px;font-weight:700}
 #gunName{font-size:16px;font-weight:600}
-.act{position:absolute;display:grid;place-items:center;border-radius:50%;border:2px solid #fffc;background:#14110f59;width:84px;height:84px;font-size:21px;font-weight:700;text-shadow:inherit}
+.act{position:absolute;display:grid;place-items:center;border-radius:50%;border:2px solid #fffc;background:#14110f99;width:84px;height:84px;font-size:21px;font-weight:700;text-shadow:inherit}
 .act.small{width:58px;height:58px}.act .f{fill:currentColor;stroke:none}.act.small svg{width:32px}.act.small span{position:absolute;top:calc(100% + 1px);left:50%;transform:translateX(-50%);font-size:16px;line-height:1;white-space:nowrap;text-shadow:0 0 3px #000,0 1px 4px #000}
 #swap svg{width:40px}#swap[data-to=carbine] [data-gun=marksman],#swap[data-to=marksman] [data-gun=carbine]{display:none}
-#grenade{background:#ff5a1f8c}#flash{background:#f4efe659}.act svg{width:26px;filter:drop-shadow(0 1px 2px #000a)}
+#grenade{background:#e8501abf}#flash{background:#5b5751bf}.act svg{width:26px;filter:drop-shadow(0 1px 2px #000a)}
 .act.on{background:var(--bone);color:var(--ink);text-shadow:none}
 #fire{right:calc(var(--r) + 10px);bottom:calc(var(--b) + 12px);width:98px;height:98px;background:#ff5a1fd9;border-color:#fff;font-size:26px}
 #fire.on{background:#fff;color:var(--hot)}

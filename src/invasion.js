@@ -1,8 +1,8 @@
 // Drone Invasion: the rules of the single-player game. Drones live on a sphere around the player, as a direction
 // (yaw to the right, pitch up, in radians) and a distance, because a web page can tell which way a phone points but
 // not where it is. No drawing and no sensors here, so whole games can be played in the tests.
-import { REACH } from './toss.js?v=my32m242';
-import { Match, WEAPONS, GEAR } from './match.js?v=my32m242';
+import { REACH } from './toss.js?v=my32xoma';
+import { Match, WEAPONS, GEAR } from './match.js?v=my32xoma';
 
 const SNIPER = { ...WEAPONS.marksman, damage: 160, rpm: 100, reloadMs: 1700 };
 const RAD = Math.PI / 180;

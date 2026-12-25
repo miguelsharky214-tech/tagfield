@@ -146,7 +146,7 @@ function carbine() {
   k.ring(m.dark, 0.0415, 0.0035, 0.044, oy, oz + 0.022); k.ring(m.black, 0.044, 0.0055, 0.009, oy, oz + 0.027); k.ring(m.orange, 0.0445, 0.0065, 0.01, oy, oz - 0.018);
   k.peg(m.black, 0.011, 0.014, 0, oy + 0.047, oz, 'y'); k.peg(m.orange, 0.0085, 0.006, 0, oy + 0.056, oz, 'y'); k.peg(m.black, 0.012, 0.014, 0.047, oy, oz, 'x'); k.peg(m.steel, 0.007, 0.004, 0.0555, oy, oz, 'x', 6);
   const glass = new THREE.Mesh(new THREE.CircleGeometry(0.038, 36), m.glass); glass.position.set(0, oy, oz - 0.02); g.add(glass);
-  g.userData = { mag, sight: new THREE.Vector3(0, oy, oz), muzzle: new THREE.Vector3(0, 0.002, -0.555), aimZ: -0.2, hip: [0.155, -0.158, -0.4], length: 0.92 };
+  g.userData = { mag, sight: new THREE.Vector3(0, oy, oz), muzzle: new THREE.Vector3(0, 0.002, -0.555), aimZ: -0.2, hip: [0.2, -0.108, -0.58], length: 0.92 };
   return g;
 }
 
@@ -190,7 +190,7 @@ function marksman() {
   k.turned(m.lens, [[0, 0], [0, 0.029], [0.004, 0.022], [0.007, 0]], sy, -0.214, { inked: false }); k.turned(m.lens, [[0, 0], [0.003, 0.012], [0.006, 0.021], [0.006, 0]], sy, 0.166, { inked: false });
   k.peg(m.black, 0.015, 0.02, 0, sy + 0.025, -0.02, 'y', 12); k.peg(m.orange, 0.012, 0.007, 0, sy + 0.038, -0.02, 'y', 12); k.peg(m.black, 0.014, 0.018, 0.025, sy, -0.02, 'x', 12); k.peg(m.steel, 0.01, 0.005, 0.036, sy, -0.02, 'x', 12);
   for (const z of [-0.088, 0.068]) { k.slab(m.black, 0.03, [[z - 0.014, 0.036], [z + 0.014, 0.036], [z + 0.011, 0.084], [z - 0.011, 0.084]]); k.ring(m.black, 0.0235, 0.006, 0.024, sy, z + 0.012, 24); k.pins(m.steel, 0.036, [[0.05, z, 0.0045]]); }
-  g.userData = { mag, sight: new THREE.Vector3(0, sy, 0.13), muzzle: new THREE.Vector3(0, 0.012, -0.83), aimZ: -0.1, hip: [0.165, -0.16, -0.42], length: 1.24 };
+  g.userData = { mag, sight: new THREE.Vector3(0, sy, 0.13), muzzle: new THREE.Vector3(0, 0.012, -0.83), aimZ: -0.1, hip: [0.205, -0.115, -0.6], length: 1.24 };
   return g;
 }
 
@@ -204,6 +204,7 @@ export class BlasterView {
     this.cam = new THREE.PerspectiveCamera(45, 1, 0.01, 10);
     this.models = { carbine: carbine(), marksman: marksman() };
     for (const g of Object.values(this.models)) { g.visible = false; g.rotation.order = 'YXZ'; this.scene.add(g); }
+    this.hands = null; this.ready = false;
     this.weapon = 'carbine'; this.mode = 'menu'; this.aim = 0; this.aiming = false;
     this.kick = 0; this.kickV = 0; this.swapT = 1; this.reloadT = 1; this.reloadMs = 1; this.t = 0;
     this.resize();
@@ -216,6 +217,8 @@ export class BlasterView {
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); this.w = w; this.h = h;
   }
   select(weapon, animate = true) { if (weapon !== this.weapon) { this.pending = weapon; this.swapT = animate ? 0 : 1; if (!animate) this.weapon = weapon; } this.reloadT = 1; }
+  /** The left hand leaves the blaster to throw something. */
+  toss() { this.hands?.toss(); }
   fire() { this.kickV += this.weapon === 'marksman' ? 15 : 6; this.flashT = 1; }
   reload(ms) { this.reloadT = 0; this.reloadMs = ms; }
 
@@ -237,7 +240,8 @@ export class BlasterView {
     this.aim += ((this.aiming ? 1 : 0) - this.aim) * Math.min(1, dt * 14);
     for (const [k, g] of Object.entries(this.models)) g.visible = k === this.weapon;
     const g = this.models[this.weapon], u = g.userData;
-    if (this.mode === 'menu') this.#menu(g, u); else this.#play(g, u);
+    if (this.hands) this.hands.all.visible = this.mode !== 'menu';
+    if (this.mode === 'menu') this.#menu(g, u); else this.#play(g, u, dt);
     this.flashT = Math.max(0, (this.flashT || 0) - dt * 14); shared.flash.value = this.flashT;
     this.r.render(this.scene, this.cam);
   }
@@ -250,7 +254,7 @@ export class BlasterView {
     g.rotation.set(0.12, Math.PI / 2 - 0.42 + Math.sin(this.t * 0.6) * 0.16, 0.0);
     u.mag.position.set(0, 0, 0);
   }
-  #play(g, u) {
+  #play(g, u, dt) {
     const a = ease(Math.min(1, this.aim)), narrow = Math.min(1, this.cam.aspect / 1.6);
     const sway = 1 - a * 0.85, bx = Math.sin(this.t * 1.3) * 0.0028 * sway, by = Math.sin(this.t * 2.1) * 0.0022 * sway;
     const down = 1 - ease(Math.min(1, Math.abs(this.swapT - 0.5) * 2));
@@ -269,6 +273,7 @@ export class BlasterView {
       mix(Math.atan2(px, reach), 0, a) + r * 0.32, -r * 0.42);
     const out = this.reloadT < 1 ? ease(Math.max(0, 1 - Math.abs(this.reloadT - 0.42) / 0.26)) : 0;
     u.mag.position.set(0, -out * 0.32, out * 0.05);
+    if (this.hands) { this.hands.hold(g, this.weapon); this.hands.update(dt, { reloadT: this.reloadT, magOut: out, kick: k, ready: this.ready }); }
     // The full-screen scope takes over once the marksman is raised.
     if (this.weapon === 'marksman' && a > 0.8) g.visible = false;
   }

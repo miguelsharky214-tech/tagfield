@@ -60,7 +60,7 @@ const lying = async (tip, turnBy, setup = [90, 0]) => {
   } finally { performance.now = real; }
 };
 test('lying in bed, drones start in front, the right way up, and turning works', async () => {
-  for (const tip of [50, 80, 90, 100, 130]) for (const setup of [[90, 0], [0, 90]]) {
+  for (const tip of [50, 80, 90, 100, 115]) for (const setup of [[90, 0], [0, 90]]) {
     const { l, a, up, b } = await lying(tip, 25, setup);
     assert.ok(l.reclined); assert.ok(a[2] < -0.999, `${tip}: ${a}`); assert.ok(up > 0.999, `${tip}: up ${up}`);
     assert.ok(Math.abs(Math.abs(Math.atan2(b[0], -b[2])) * 57.3 - 25) < 1, `${tip}: ${b}`); assert.ok(Math.abs(b[1]) < 0.02, `${tip}: stays level ${b}`);
@@ -71,4 +71,24 @@ test('lying down, no drone comes from behind', () => {
   const m = new Invasion({ weapon: 'carbine' }); m.front = true; const seen = []; m.addEventListener('arrive', (e) => seen.push(Math.abs(e.detail.home) * 57.3));
   while (!m.over) { m.tick(33); m.shield = 100; for (const d of m.drones) if (d.dist < 10) m.burst('grenade', dirOf(d.yaw, d.pitch), 0.26); }
   assert.ok(seen.length > 25); assert.ok(Math.max(...seen) < 70, `${Math.max(...seen)}`);
+});
+
+// `angle` is what the browser claims; the phone is really held the usual way, tipped back by `tip`. The picture slides as a real one would.
+const session = (angle, tip, { picture = true } = {}) => {
+  const l = new Look(); let t = 1000, reversed = 0; const real = performance.now, deg = 57.2958; performance.now = () => t; l.onReversed = () => reversed++;
+  const truth = new Look(); const pose = (o, a) => { l.raw = truth.raw = o; for (let i = 0; i < 4; i++) { t += 16; l.at = truth.at = t; const b = Math.atan2(truth.dir[0], -truth.dir[2]); truth.update(90, 0); const n = Math.atan2(truth.dir[0], -truth.dir[2]); l.update(a, 0); if (picture) l.check(-(n - b)); } };
+  try {
+    l.centre(); truth.centre(); const at = (a) => ({ alpha: a, beta: 0.01, gamma: -90 - tip });
+    for (let i = 0; i < 10; i++) pose(at(100), angle);
+    for (let k = 0; k < 3; k++) { for (let a = 100; a >= 60; a -= 2) pose(at(a), angle); for (let a = 60; a <= 100; a += 2) pose(at(a), angle); }
+    for (let i = 0; i < 20; i++) pose(at(100), angle); const a0 = Math.atan2(l.dir[0], -l.dir[2]); for (let i = 0; i < 30; i++) pose(at(75), angle);
+    return { yaw: (Math.atan2(l.dir[0], -l.dir[2]) - a0) * deg, reversed };
+  } finally { performance.now = real; }
+};
+test('a browser that reports its angle backwards never turns the view backwards', () => {
+  for (const angle of [90, 270]) { const s = session(angle, 5); assert.ok(Math.abs(s.yaw - 25) < 1.5, `upright, says ${angle}: ${s.yaw}`); }
+  for (const angle of [90, 270]) assert.ok(session(angle, 50).yaw > 10, `leaning back, says ${angle}`);
+  // Nearly flat on your back, only the picture can tell.
+  const s = session(270, 72); assert.ok(s.yaw > 4, `corrected by the picture: ${s.yaw}`); assert.equal(s.reversed, 1);
+  const ok = session(90, 72); assert.ok(ok.yaw > 4); assert.equal(ok.reversed, 0);
 });

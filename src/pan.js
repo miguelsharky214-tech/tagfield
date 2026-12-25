@@ -28,3 +28,19 @@ function slide(a, b) {
 }
 /** Movement from `a` to `b` as a share of the picture's width. */
 export const shift = (a, b) => ({ x: slide(a.x, b.x) / N, y: slide(a.y, b.y) / N });
+
+/** Watches the camera picture on its own, without the person detector. */
+export class Eye {
+  constructor(size = 192) { this.size = size; this.last = null; this.at = 0; }
+  reset() { this.last = null; }
+  /** How far the picture moved since the last look, in camera pixels, or null when there is nothing to compare yet. */
+  look(video, { w, h, rotate }, now) {
+    if (now - this.at < 30 || !video.videoWidth || video.readyState < 2) return null;
+    this.at = now; const S = this.size, side = Math.min(w, h), k = S / side;
+    if (!this.c) { this.c = document.createElement('canvas'); this.c.width = this.c.height = S; this.g = this.c.getContext('2d', { willReadFrequently: true }); }
+    const g = this.g; g.setTransform(1, 0, 0, 1, S / 2, S / 2); g.rotate((rotate * Math.PI) / 180); g.scale(k, k); g.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2);
+    const seen = outline(g.getImageData(0, 0, S, S).data, S), was = this.last; this.last = { seen, rotate, side };
+    if (!was || was.rotate !== rotate || was.side !== side) return null;
+    const m = shift(was.seen, seen); return { x: m.x * side, y: m.y * side };
+  }
+}

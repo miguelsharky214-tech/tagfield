@@ -1,5 +1,5 @@
 // Rules and score. No camera, no drawing, no sound, so it can move to a server for multiplayer.
-import { step } from './toss.js?v=my32m242';
+import { step } from './toss.js?v=my32xoma';
 export const WEAPONS = {
   carbine: { name: 'CR-9 Carbine', kind: 'Automatic', damage: 20, mag: 35, rpm: 600, auto: true, reloadMs: 1700, zoom: 1.7, sight: 'dot' },
   marksman: { name: 'LR-4 Marksman', kind: 'Single shot', damage: 70, mag: 6, rpm: 55, auto: false, reloadMs: 2400, zoom: 3.5, sight: 'scope' },

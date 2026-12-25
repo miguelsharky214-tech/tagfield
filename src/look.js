@@ -15,6 +15,8 @@ const upness = (q) => 1 - 2 * (q.x * q.x + q.z * q.z); // 1 when the picture is 
 export class Look {
   constructor() {
     this.q = new THREE.Quaternion(); this.raw = null; this.at = -1e9; this.base = null; this.since = 0; this.yaw = 0; this.pitch = 0.08; this.on = false; this.wrongSince = 0;
+    this.half = 0; // 180 when the browser gives the screen angle the opposite way round
+    this.votes = 0; this.turned = 0; this.slid = 0; this.up = 1;
     /** Lying down or leaning far back: "ahead" is then where the phone pointed at the start, not the horizon. */
     this.reclined = false;
     this.listen = (e) => { if (e.alpha === null || e.beta === null) return; this.raw = { alpha: e.alpha, beta: e.beta, gamma: e.gamma }; this.at = performance.now(); };
@@ -32,15 +34,30 @@ export class Look {
   /** Straight ahead is wherever the phone points now. */
   centre() { this.base = null; this.since = performance.now(); this.yaw = 0; this.pitch = 0.08; this.reclined = false; }
   /** The camera picture slid this far (radians): the phone turned the other way. Stands in for motion sensors. */
-  slide(x, y) { if (this.moving) return; this.yaw -= x; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + y)); }
+  slide(x, y) { if (this.raw) return; this.yaw -= x; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + y)); }
+  /**
+   * Checks the sensors against the picture, which can't be wrong about which way the phone turned. `x` is how far the picture slid (radians).
+   * Holding the phone upright, gravity already settles it. Looking up from a bed it can't, so there the picture decides.
+   */
+  check(x) {
+    const d = this.dir, yaw = Math.atan2(d[0], -d[2]), step = Math.atan2(Math.sin(yaw - (this.was ?? yaw)), Math.cos(yaw - (this.was ?? yaw))); this.was = yaw;
+    if (!this.moving || !this.reclined) { this.votes = this.turned = this.slid = 0; return; }
+    this.turned += step; this.slid -= x;
+    if (Math.abs(this.turned) < 0.14) return;
+    if (Math.abs(this.slid) > 0.05) this.votes = Math.max(-4, Math.min(4, this.votes + (this.turned * this.slid > 0 ? 1 : -1)));
+    this.turned = this.slid = 0;
+    if (this.votes <= -3) { this.votes = 0; this.half = 180 - this.half; this.base = null; this.yaw = 0; this.was = undefined; this.onReversed?.(); }
+  }
   drag(dx, dy, perPixel) { this.yaw -= dx * perPixel; if (!this.moving) this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy * perPixel)); }
   update(screenAngle, turn) {
     const now = performance.now();
     if (this.raw && !this.base && this.at < this.since && now - this.since < 500) return this.q; // wait for a fresh reading
     if (this.raw && (this.base || this.at >= this.since)) {
-      const q = fromSensors(this.raw, screenAngle, turn), up = upness(q);
+      let q = fromSensors(this.raw, screenAngle + this.half, turn), up = upness(q);
       if (!this.base) {
-        this.reclined = up < 0.8 && !(turn && up < -0.8); this.wrongSince = now;
+        // Clearly upside down at the start: the browser's screen angle is the wrong way round, or a sideways stage is.
+        if (up < -0.5) { if (turn) this.onUpsideDown?.(); else { this.half = 180 - this.half; q = fromSensors(this.raw, screenAngle + this.half, turn); up = upness(q); } if (turn) return this.q; }
+        this.reclined = up < 0.8; this.wrongSince = now;
         this.base = this.reclined ? q.clone().invert() : new THREE.Quaternion().setFromAxisAngle(Y, yawOf(q));
       }
       // Held the other way up on a sideways stage: turn the stage round. Never while reclined, where gravity can't tell.

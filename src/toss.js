@@ -9,12 +9,12 @@ const len = (v) => Math.hypot(...v), add = (a, b, k = 1) => [a[0] + b[0] * k, a[
 const speedFor = (d, a, h) => { const drop = d * Math.tan(a) + h; return drop > 0.05 ? Math.sqrt((GRAVITY * d * d) / (2 * Math.cos(a) ** 2 * drop)) : HARD; };
 
 /**
- * A throw from the player's right hand towards `dir`. With `far`, just hard enough to come down about that many metres away
+ * A throw from the player's left hand, the free one, towards `dir`. With `far`, just hard enough to come down about that many metres away
  * (a quick tap). Without it, always the same strength, so tipping the phone up or down decides how far it goes.
  */
 export function toss(dir, far) {
   const flat = Math.hypot(dir[0], dir[2]) || 1e-6, f = [dir[0] / flat, 0, dir[2] / flat], right = [-f[2], 0, f[0]];
-  const p = add(add([0, -0.32, 0], f, 0.45), right, 0.26), pitch = Math.atan2(dir[1], flat);
+  const p = add(add([0, -0.32, 0], f, 0.45), right, -0.24), pitch = Math.atan2(dir[1], flat);
   const a = Math.max(-0.5, Math.min(1.05, far ? Math.max(0.12, Math.min(0.62, pitch + LIFT)) : pitch + LIFT));
   // Aim for a spot in front of the eyes, not in front of the hand.
   const reach = far ? Math.max(1.5, Math.min(18, far * 0.86 - 0.3)) : 14, to = add(add([0, 0, 0], f, reach), p, -1), run = Math.hypot(to[0], to[2]) || 1;

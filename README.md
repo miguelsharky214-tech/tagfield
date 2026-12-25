@@ -54,6 +54,8 @@ With **Record my highlights** on, the game keeps the few seconds around each of 
 | `src/pan.js` | Follows camera movement, so a grenade stays on its spot |
 | `src/match.js` | Rules, ammo, shields and score, with no screen or camera code |
 | `src/invasion.js`, `src/look.js`, `src/drones.js`, `src/board.js` | Drone Invasion: rules, which way the phone points, drawing, leaderboard |
+| `src/hands.js` | The gloved hands: grip, reload and throw |
+| `src/toss.js` | How thrown things fly, bounce and reach |
 | `src/blaster.js`, `src/fx.js`, `src/audio.js` | 3D blasters, effects and synthesised sound |
 | `src/main.js` | Screens, controls and the frame loop |
 

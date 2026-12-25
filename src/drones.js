@@ -1,8 +1,8 @@
 // Draws Drone Invasion over the camera: drones, light balls, bursts and the radar. Same comic ink as the blasters.
 import * as THREE from '../vendor/three.min.js';
-import { mats, toneMaterial, inkMaterial, soften } from './blaster.js?v=my32m242';
-import { FLOOR, REACH } from './toss.js?v=my32m242';
-import { KINDS, dirOf } from './invasion.js?v=my32m242';
+import { mats, toneMaterial, inkMaterial, soften } from './blaster.js?v=my32xoma';
+import { FLOOR, REACH } from './toss.js?v=my32xoma';
+import { KINDS, dirOf } from './invasion.js?v=my32xoma';
 
 // Phone video covers about this many degrees along its long side. Being a few off only makes drones slide slightly as you turn.
 export const CAMERA_DEG = 64;

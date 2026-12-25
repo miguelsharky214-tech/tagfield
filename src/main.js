@@ -1,24 +1,27 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my32m242';
-import { VersusMatch, TEAMS } from './versus.js?v=my32m242';
-import { Room, createRoom } from './net.js?v=my32m242';
-import { SERVER } from './config.js?v=my32m242';
-import { Invasion } from './invasion.js?v=my32m242';
-import { Look } from './look.js?v=my32m242';
-import { DroneView, CAMERA_DEG } from './drones.js?v=my32m242';
-import { readBoard, startRun, finishRun } from './board.js?v=my32m242';
-import { Match } from './match.js?v=my32m242';
-import { Detector, isUpright } from './detector.js?v=my32m242';
-import { toss as launch, arc, caught } from './toss.js?v=my32m242';
-import { pickTarget, bodyScale } from './hit.js?v=my32m242';
-import { BlasterView } from './blaster.js?v=my32m242';
-import { Fx } from './fx.js?v=my32m242';
-import { openCamera, closeCamera } from './camera.js?v=my32m242';
-import { Recorder } from './recorder.js?v=my32m242';
-import { sfx, unlock, buzz, listen, hum } from './audio.js?v=my32m242';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my32xoma';
+import { VersusMatch, TEAMS } from './versus.js?v=my32xoma';
+import { Room, createRoom } from './net.js?v=my32xoma';
+import { SERVER } from './config.js?v=my32xoma';
+import { Invasion } from './invasion.js?v=my32xoma';
+import { Look } from './look.js?v=my32xoma';
+import { DroneView, CAMERA_DEG } from './drones.js?v=my32xoma';
+import { readBoard, startRun, finishRun } from './board.js?v=my32xoma';
+import { Match } from './match.js?v=my32xoma';
+import { Detector, isUpright } from './detector.js?v=my32xoma';
+import { toss as launch, arc, caught } from './toss.js?v=my32xoma';
+import { pickTarget, bodyScale } from './hit.js?v=my32xoma';
+import { BlasterView } from './blaster.js?v=my32xoma';
+import { Hands } from './hands.js?v=my32xoma';
+import { Fx } from './fx.js?v=my32xoma';
+import { openCamera, closeCamera } from './camera.js?v=my32xoma';
+import { Recorder } from './recorder.js?v=my32xoma';
+import { Eye } from './pan.js?v=my32xoma';
+import { sfx, unlock, buzz, listen, hum } from './audio.js?v=my32xoma';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
 const detector = new Detector(), gun = new BlasterView($('gun')), fx = new Fx($('fx'));
+gun.hands = new Hands();
 const look = new Look(), drones = new DroneView($('world'), $('radar'));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
@@ -144,7 +147,7 @@ function wire(m) {
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
   on('scan', () => { fx.scan(4000); sfx.scan(); $('scan').querySelector('em').textContent = m.scans; $('scan').disabled = !m.scans; });
-  on('throw', () => { sfx.throwIt(); buzz(20); drawGear(); });
+  on('throw', () => { gun.toss(); sfx.throwIt(); buzz(20); drawGear(); });
   on('knock', ({ b, hard }) => { sfx.thud(hard, from(b.body.p)); if (b.body.p[1] < -1.2) drones.dust(b.body.p, hard); });
   if (m.invasion) wireDrones(on);
   on('boom', (b) => {
@@ -214,6 +217,7 @@ function drawWorld(dt) {
   look.update(screenAngle(), turn);
   if (holding && (!playing() || match.out || !match.gear[holding.kind])) holding = null;
   drones.aim = holding && performance.now() - holding.since > HOLD_MS ? { ...arc(look.dir), kind: holding.kind } : null;
+  gun.ready = !!drones.aim;
   const on = !!match.invasion || match.thrown.length > 0 || drones.busy, box = $('world');
   if (box.hidden === on) box.hidden = !on;
   if (on) drones.render(match, look.q, focal(), dt);
@@ -278,7 +282,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 /* ---------- Drone Invasion ---------- */
 look.onUpsideDown = () => { side = -side; store.set('tagfield.side', side); layout(); };
 let easy = store.get('tagfield.easy') === '1', shownBoard = 'today', boardData = null, run = null;
-const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
+// The older value comes first: every phone agrees on what it means.
+const screenAngle = () => window.orientation ?? screen.orientation?.angle ?? 0;
+const eye = new Eye();
+look.onReversed = () => { store.set('tagfield.half', look.half); say('Direction corrected'); };
+look.half = store.get('tagfield.half') === '180' ? 180 : 0;
 radio('[data-easy]', (d) => { easy = d.easy === '1'; store.set('tagfield.easy', d.easy); });
 radio('[data-board]', (d) => { shownBoard = d.board; drawBoard(); });
 document.querySelectorAll('[data-easy]').forEach((b) => b.setAttribute('aria-checked', (b.dataset.easy === '1') === easy));
@@ -320,7 +328,7 @@ async function startInvasion() {
   for (const n of [3, 2, 1]) { if (match !== mine) return; $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 900)); }
   $('loading').hidden = true; if (match !== mine) return;
   look.centre(); sfx.go(); last = performance.now(); screen_('play'); if (!match.practice) startClip();
-  if (!look.moving && !match.practice) say('Drag the screen to look around');
+  if (!look.moving && !match.practice) say('No motion sensor: turn slowly, or drag the screen');
   if (document.hidden) pause();
 }
 const spot = (o) => from([Math.sin(o.yaw) * Math.cos(o.pitch ?? 0) * o.dist, 0, -Math.cos(o.yaw) * Math.cos(o.pitch ?? 0) * o.dist]);
@@ -337,7 +345,7 @@ function wireDrones(on) {
   on('lesson', ({ step }) => {
     const box = $('lesson'), tip = box.querySelector('span'); box.hidden = false; box.querySelector('b').textContent = step < 4 ? `Practice ${step} of 3` : 'Practice'; tip.textContent = LESSONS[step]; $('skip').hidden = step > 3;
     for (const [id, n] of [['fire', 2], ['grenade', 3]]) $(id).classList.toggle('here', step === n); if (step > 1) sfx.tagged();
-    if (step === 1) { const [x, , z] = look.dir; setTimeout(() => { if (match === m && m.practice && m.lesson === 1 && look.dir[0] * x + look.dir[2] * z > 0.995) tip.textContent = look.moving ? 'Turn your whole body with the phone' : 'Drag the screen to turn. To use motion, reload the page and tap Allow'; }, 5000); }
+    if (step === 1) { const [x, , z] = look.dir; setTimeout(() => { if (match === m && m.practice && m.lesson === 1 && look.dir[0] * x + look.dir[2] * z > 0.995) tip.textContent = look.moving ? 'Turn your whole body with the phone' : 'Turn slowly, or drag the screen. For better motion, reload and tap Allow'; }, 5000); }
   });
   on('begin', () => { $('lesson').hidden = true; for (const id of ['fire', 'grenade']) $(id).classList.remove('here'); store.set('tagfield.trained', '1'); wantPractice = false; drawPractice(); drawAmmo(); drawGear(); $('reloading').classList.remove('show'); startClip(); });
   on('cleared', () => { sfx.tagged(); say('Wave clear, shield +30'); });
@@ -371,6 +379,8 @@ async function endInvasion(m) {
 function drawDrones(dt) {
   if (held.size) look.drag((held.has('ArrowLeft') - held.has('ArrowRight')) * dt * 1.8, (held.has('ArrowUp') - held.has('ArrowDown')) * dt * 1.2, 1);
   if (look.reclined && !match.front) { say('Leaning back: drones stay in front of you'); match.gather(); } match.front = look.reclined;
+  const slid = eye.look(video, picture(), performance.now());
+  if (slid) { const f = lens(); if (look.raw) look.check(slid.x / f); else look.slide(slid.x / f, slid.y / f); }
   if (playing()) match.teach(look.dir);
 }
 function drawDroneHud() {
