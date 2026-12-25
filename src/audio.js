@@ -47,6 +47,14 @@ const sounds = {
   ringing(s) { tone('sine', 3100, 3000, s, 0.05); burst(300, 0.6, s * 0.6, 0.12, 0, 'lowpass'); },
   ouch() { tone('sawtooth', 320, 90, 0.16, 0.4); burst(600, 1, 0.1, 0.4); },
   out() { tone('sawtooth', 420, 50, 0.7, 0.5); tone('square', 210, 40, 0.7, 0.25); },
+  zap() { tone('square', 700, 240, 0.18, 0.12); tone('sine', 420, 900, 0.12, 0.12); },
+  pop() { tone('sine', 900, 1900, 0.07, 0.25); burst(3200, 1, 0.05, 0.2); },
+  clank() { tone('triangle', 1250, 1100, 0.06, 0.2); burst(4200, 5, 0.04, 0.2); },
+  smash() { burst(900, 0.6, 0.28, 0.6, 0, 'lowpass'); tone('sawtooth', 700, 70, 0.26, 0.25); [0.1, 0.17, 0.27].forEach((w) => tone('triangle', 1500 + w * 3000, 1200, 0.05, 0.12, w)); },
+  struck() { tone('sawtooth', 260, 70, 0.22, 0.45); burst(500, 0.8, 0.16, 0.45, 0, 'lowpass'); },
+  wave() { [523, 659, 784].forEach((f, i) => tone('square', f, f, 0.12, 0.1, i * 0.1)); },
+  boss() { [0, 0.34, 0.68].forEach((w) => { tone('sawtooth', 150, 98, 0.28, 0.35, w); tone('square', 300, 196, 0.28, 0.1, w); }); },
+  win() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone('triangle', f, f, i === 5 ? 0.5 : 0.14, 0.35, i * 0.13)); },
   over() { [880, 660, 440].forEach((f, i) => tone('triangle', f, f, 0.25, 0.35, i * 0.16)); },
 };
 let heard = null;

@@ -3,19 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>Tagfield</title>
-<meta name="claude:search" content="A first-person AR laser tag game for phones. The camera finds people in view and the player tags them with a light blaster: aim, fire, reload, swap and scan. Bright orange menu with 3D blasters, tactical heads-up display over live camera. Similar to AR shooter and laser tag games, with no gore.">
+<meta name="claude:search" content="A first-person AR laser tag game for phones, with a single-player drone game. The camera finds people in view and the player tags them with a light blaster: aim, fire, reload, swap and scan. Bright orange menu with 3D blasters, tactical heads-up display over live camera. Similar to AR shooter and laser tag games, with no gore.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#ff6a2b">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my2r1aai">
+<link rel="stylesheet" href="styles.css?v=my2sjhob">
 </head>
 <body data-screen="menu">
 
 <div id="stage">
 <video id="cam" playsinline muted autoplay></video>
+<canvas id="world"></canvas>
 <canvas id="fx"></canvas>
 <div id="scope" aria-hidden="true">
   <svg viewBox="-100 -100 200 200">
@@ -39,6 +40,9 @@
 <section id="hud" aria-label="Game controls">
   <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div><div id="recDot" hidden><i></i>Rec</div><div id="mine" role="img" aria-label="Your shield"><i></i></div></div>
   <div class="top right"><div id="ammo"><b>35</b><span>/35</span></div><div id="rounds"></div><small id="gunName"></small></div>
+  <canvas id="radar" aria-hidden="true"></canvas>
+  <div id="boss" hidden><b>Boss</b><i><u></u></i></div>
+  <div id="threats" aria-hidden="true"></div>
   <ul id="enemies" aria-label="Enemies"></ul>
   <div id="feed" role="status"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
@@ -68,6 +72,7 @@
     <h2 id="sheetTitle"></h2>
     <dl id="stats"></dl>
     <div class="row"><button id="primary"></button><button id="quit">Back to menu</button></div>
+    <p id="boardMsg" role="status" hidden></p>
     <p id="clipMsg" role="status" hidden></p>
     <button id="clip" hidden></button>
     <div class="links">
@@ -98,11 +103,28 @@
       <button role="radio" data-seconds="0" aria-checked="false">No limit</button>
     </div>
     <button class="rec" aria-pressed="false" hidden><i></i><span></span></button>
+    <button id="drones" class="light"><svg viewBox="0 0 24 24"><path class="f" d="M12 8.500a4.500 4.500 0 0 1 4.500 4.500 4.500 4.500 0 0 1-9 0A4.500 4.500 0 0 1 12 8.500zm0 2.300a2.200 2.200 0 1 0 0 4.400 2.200 2.200 0 0 0 0-4.400z" fill-rule="evenodd"/><path d="M8 11 4.500 8.500M16 11l3.500-2.500M1.500 7h6M16.500 7h6"/></svg><span><b>Drone Invasion</b><small>Play alone, anywhere</small></span></button>
     <div class="duo">
-    <button id="start"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
+    <button id="start" class="soft"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
     <button id="friend" class="dark">Play with friends</button>
     </div>
     <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video and highlights stay on this phone.</p>
+  </div>
+  <div class="panel" id="invasion" hidden>
+    <h2>Drone Invasion</h2>
+    <p class="lede">Drones fly in from every side. Turn to find them, shoot down their light balls, and beat the boss in wave 5.</p>
+    <div class="rounds two" role="radiogroup" aria-label="Difficulty">
+      <button role="radio" data-easy="0" aria-checked="true">Normal</button>
+      <button role="radio" data-easy="1" aria-checked="false">Easy</button>
+    </div>
+    <label>Nickname for the leaderboard<input id="nick" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Not your full name"></label>
+    <button id="launch" class="light">Start</button>
+    <p class="msg" id="droneMsg" role="status">Clear some space around you. Turn on the spot, don’t walk.</p>
+    <div id="board">
+      <div class="rounds two" role="radiogroup" aria-label="Leaderboard"><button role="radio" data-board="today" aria-checked="true">Top today</button><button role="radio" data-board="all" aria-checked="false">All time</button></div>
+      <ol id="ranks"></ol>
+    </div>
+    <button class="link" id="droneBack">Back</button>
   </div>
   <div class="panel" id="join" hidden>
     <h2>Play with friends</h2>
@@ -125,6 +147,6 @@
   <p class="powered">Powered by <b>iWarehouse</b></p>
 </main>
 
-<script type="module" src="src/main.js?v=my2r1aai"></script>
+<script type="module" src="src/main.js?v=my2sjhob"></script>
 </body>
 </html>

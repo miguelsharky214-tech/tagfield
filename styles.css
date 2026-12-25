@@ -9,7 +9,7 @@ body{position:fixed;inset:0;font:500 17px/1.35 "Barlow Condensed","Arial Narrow"
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:none}
 button:focus-visible{outline:3px solid var(--ice);outline-offset:3px}
 svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-#cam,#fx,#gun{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#cam,#fx,#gun,#world{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #cam{object-fit:cover;inset:auto;left:50%;top:50%;transform:translate(-50%,-50%)}
 /* Everything in a round lives on the stage, which can be turned a quarter. Sizes inside use cq units, not vw/vh. */
 #stage{position:absolute;left:50%;top:50%;width:100%;height:100%;transform:translate(-50%,-50%) rotate(var(--turn,0deg));container-type:size;overflow:hidden}
@@ -23,7 +23,7 @@ svg{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-lin
 #spin,#flip{display:block;min-height:44px;margin:8px auto 0;font-size:18px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 #fx{z-index:1}#gun{z-index:3}#scope{z-index:2}
 [data-screen=menu]{background:var(--orange)}
-[data-screen=menu] :is(#fx,#scope,#hud){display:none}
+[data-screen=menu] :is(#fx,#scope,#hud,#world){display:none}
 /* Not display:none: iPhone Safari may refuse to start a camera video that isn't laid out. */
 [data-screen=menu] #cam{opacity:0}
 
@@ -167,3 +167,30 @@ h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14
 #enemies{display:none;position:absolute;left:var(--l);top:calc(var(--t) + 56px);margin:0;padding:0;list-style:none;gap:4px;flex-wrap:wrap;max-width:42%}.versus #enemies{display:flex}
 #enemies li{background:#14110fb3;padding:3px 8px 4px;font-size:16px;font-weight:700;line-height:1.1;text-shadow:none;border-left:4px solid var(--c)}
 #enemies li.out{background:var(--hot);color:var(--ink);border-color:var(--ink)}#enemies li.off{opacity:.55}
+
+/* Drone Invasion */
+#world{display:none}.drones #world{display:block}
+#drones{display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;padding:0 14px}#drones svg{width:42px;flex:none}#drones .f{fill:currentColor;stroke:none}
+#drones b{display:block;font-size:25px;line-height:1.05}#drones small{font-size:16px;font-weight:600}
+#start.soft{background:var(--ink);color:var(--bone)}#start.soft i{background:var(--bone)}#start.soft:active{background:#000}
+.rounds.two{grid-template-columns:1fr 1fr}
+#ranks{list-style:none;margin:0;padding:0;font-size:20px;font-variant-numeric:tabular-nums}
+#ranks li{display:flex;gap:10px;align-items:baseline;min-height:34px;padding:4px 8px;border-bottom:2px solid #14110f33}#ranks li b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ranks li i{font-style:normal;font-weight:700;width:26px}#ranks li small{font-size:15px;font-weight:600}#ranks li.you{background:var(--ink);color:var(--bone)}#ranks li.none{font-weight:600}
+#radar,#boss,#threats{display:none}
+.drones #mine{display:block}.drones #scan{display:none}
+.drones #radar{display:block;position:absolute;left:var(--l);top:calc(var(--t) + 54px);width:92px;height:92px}
+.drones #boss:not([hidden]){display:flex}#boss{position:absolute;left:50%;top:calc(var(--t) + 46px);transform:translateX(-50%);width:min(320px,40%);align-items:center;gap:8px;font-size:18px}
+#boss i{flex:1;height:12px;background:#14110fb3;border:2px solid #fff}#boss u{display:block;height:100%;background:#ffc53d;transition:width .12s}
+.drones:has(#boss:not([hidden])) #feed{top:calc(var(--t) + 72px)}
+.drones #threats{display:block}
+#threats i{position:absolute;left:0;top:0;width:0;height:0;margin:-15px 0 0 -13px;border:15px solid transparent;border-left:26px solid #ffc53d;border-right:0;filter:drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000)}#threats i.ball{border-left-color:var(--hot)}#threats i[hidden]{display:none}
+#boardMsg{margin:0 0 10px;font-size:20px;font-weight:700;text-align:center;color:#ffc53d}#boardMsg[hidden]{display:none}
+@media(max-height:400px) and (min-aspect-ratio:23/20){#drones{min-height:50px}#drones b{font-size:21px}#drones small{font-size:14px}#drones svg{width:34px}}
+@media(max-aspect-ratio:23/20){#invasion{padding-top:24px}#invasion{margin-block:auto}}
+[data-screen=menu][data-panel=invasion] #gun{opacity:0}
+@media(min-aspect-ratio:23/20){
+  #invasion{width:min(900px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-content:start;align-items:start}
+  #invasion>*{grid-column:1}#invasion #board{grid-column:2;grid-row:1/span 8;max-height:calc(100vh - 80px);overflow-y:auto;touch-action:pan-y}
+}
+@media(max-height:460px) and (min-aspect-ratio:23/20){#home .weapons{grid-template-columns:1fr 1fr}#home{width:min(384px,46%)}#home .lede{display:none}}

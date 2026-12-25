@@ -1,21 +1,27 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2r1aai';
-import { VersusMatch, TEAMS } from './versus.js?v=my2r1aai';
-import { Room, createRoom } from './net.js?v=my2r1aai';
-import { SERVER } from './config.js?v=my2r1aai';
-import { Match } from './match.js?v=my2r1aai';
-import { Detector, isUpright } from './detector.js?v=my2r1aai';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2r1aai';
-import { BlasterView } from './blaster.js?v=my2r1aai';
-import { Fx } from './fx.js?v=my2r1aai';
-import { openCamera, closeCamera } from './camera.js?v=my2r1aai';
-import { Recorder } from './recorder.js?v=my2r1aai';
-import { sfx, unlock, buzz, listen } from './audio.js?v=my2r1aai';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2sjhob';
+import { VersusMatch, TEAMS } from './versus.js?v=my2sjhob';
+import { Room, createRoom } from './net.js?v=my2sjhob';
+import { SERVER } from './config.js?v=my2sjhob';
+import { Invasion } from './invasion.js?v=my2sjhob';
+import { Look } from './look.js?v=my2sjhob';
+import { DroneView, CAMERA_DEG } from './drones.js?v=my2sjhob';
+import { readBoard, startRun, finishRun } from './board.js?v=my2sjhob';
+import { Match } from './match.js?v=my2sjhob';
+import { Detector, isUpright } from './detector.js?v=my2sjhob';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2sjhob';
+import { BlasterView } from './blaster.js?v=my2sjhob';
+import { Fx } from './fx.js?v=my2sjhob';
+import { openCamera, closeCamera } from './camera.js?v=my2sjhob';
+import { Recorder } from './recorder.js?v=my2sjhob';
+import { sfx, unlock, buzz, listen } from './audio.js?v=my2sjhob';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
 const detector = new Detector(), gun = new BlasterView($('gun')), fx = new Fx($('fx'));
+const look = new Look(), drones = new DroneView($('world'), $('radar'));
 const store = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch {} } };
 
+document.body.dataset.panel = 'home';
 let match = null, firing = false, aiming = false, zoom = 1, seconds = 60, wake = null, onPrimary = () => {};
 const screen_ = (s) => { document.body.dataset.screen = s; };
 const playing = () => document.body.dataset.screen === 'play';
@@ -55,6 +61,7 @@ function view() {
 // A little more than the short side of what's visible, so nearby bodies aren't cut off.
 const sides = () => { const narrow = (Math.min(sw, sh) / view().scale) * 1.15; return { narrow, wide: narrow * zoom, ...picture() }; };
 const aimedAt = () => {
+  if (match?.invasion) return match.aim(look.dir);
   if (!match || !video.videoWidth) return null;
   const { w, h } = picture(), hit = pickTarget(detector.fresh(), w / 2, h / 2);
   return hit && { id: hit.person.id, zone: hit.zone };
@@ -104,9 +111,10 @@ function setStage(m) {
   $('reloading').classList.remove('show');
   screen_('count'); layout();
   $('count').textContent = '';
-  hud.classList.toggle('versus', !!m.versus);
+  hud.classList.toggle('versus', !!m.versus); $('stage').classList.toggle('drones', !!m.invasion); $('boss').hidden = true;
 }
 async function startRound() {
+  if (match?.invasion) { drones.clear(); look.stop(); }
   setStage(new Match({ seconds, weapon: chosen }));
   const mine = match;
   // The camera is already live behind this, so a slow first load never looks like a freeze.
@@ -133,7 +141,9 @@ function wire(m) {
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
   on('scan', () => { fx.scan(4000); sfx.scan(); $('scan').querySelector('em').textContent = m.scans; $('scan').disabled = !m.scans; });
   on('throw', ({ kind }) => { sfx.throwIt(); buzz(20); drawGear(); setTimeout(() => sfx.clink(), 640); });
+  if (m.invasion) wireDrones(on);
   on('boom', (b) => {
+    if (m.invasion) { fx.boom(b.kind, b.at, view(), sh * 0.6); sfx[b.kind](); buzz(b.kind === 'grenade' ? [60, 30, 40] : 40); m.burst(b.kind, b.dir); return; }
     const v = view(), people = detector.fresh(2000), near = people.filter((p) => inBlast(p, b.at.x, b.at.y)), ref = near[0] ?? people[0];
     fx.boom(b.kind, b.at, v, ref ? bodyScale(ref) * v.scale * 4.2 : sh * 0.55); sfx[b.kind](); buzz(b.kind === 'grenade' ? [60, 30, 40] : 40);
     m.blast(b.kind, near.map((p) => p.id));
@@ -158,7 +168,9 @@ function drawAmmo() {
 function drawGear() { for (const k of ['grenade', 'flash']) { $(k).querySelector('em').textContent = match.gear[k]; $(k).disabled = !match.gear[k]; } }
 // The match clock moves once per frame. On a slow phone it can be well behind when a button is pressed, so catch up first.
 function catchUp() { if (match?.versus) { const now = performance.now(); match.tick(Math.max(0, now - last)); last = Math.max(last, now); } }
-function toss(kind) { catchUp(); const { w, h } = picture(); match.throwIt(kind, { x: w / 2, y: h / 2 }); }
+function toss(kind) {
+  if (match.invasion) { if (match.throwIt(kind, { x: 0, y: 0 })) match.thrown.at(-1).dir = look.dir; return; }
+  catchUp(); const { w, h } = picture(); match.throwIt(kind, { x: w / 2, y: h / 2 }); }
 // Flashed: one smooth fade to white and back. A second flashbang only makes it last longer, so the screen never flickers.
 let blindAt = 0, sighted = 0;
 function blind({ ms, from }) {
@@ -176,14 +188,17 @@ const mmss = (ms) => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 
 
 function showSheet(title, rows, primary, action) {
   $('sheetTitle').textContent = title;
+  $('boardMsg').hidden = true;
   $('stats').replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'), t = document.createElement('dt'), n = document.createElement('dd'); t.textContent = k; n.textContent = v; d.append(t, n); return d; }));
   $('primary').textContent = primary; onPrimary = action; firing = false; $('fire').classList.remove('on'); screen_('sheet');
 }
+const accuracy = (s) => (s.shots ? `${Math.round((s.hits / s.shots) * 100)}%` : '0%');
+const droneRows = (m) => [['Score', m.stats.score], ['Wave', `${Math.max(1, m.wave)} of 5`], ['Drones down', m.killed], ['Accuracy', accuracy(m.stats)]];
 const rows = (s) => [['Score', s.score], ['Tags', s.tags], ['Head tags', s.headTags], ['Accuracy', s.shots ? `${Math.round((s.hits / s.shots) * 100)}%` : '0%']];
 function pause() {
   if (!playing()) return;
   if (match.versus) { showSheet('Match still on', versusRows(), 'Resume', () => screen_(match.live ? 'play' : 'count')); return; }
-  showSheet('Paused', rows(match.stats), 'Resume', () => { last = performance.now(); screen_('play'); });
+  showSheet('Paused', match.invasion ? droneRows(match) : rows(match.stats), 'Resume', () => { last = performance.now(); screen_('play'); });
 }
 function finish(s) {
   const best = +store.get('tagfield.best') || 0, record = s.score > best;
@@ -195,6 +210,7 @@ function finish(s) {
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 function toMenu() {
   dropClip(); leaveRoom(); $('out').hidden = true; $('blind').hidden = true;
+  if (match?.invasion) { drones.clear(); look.stop(); showBoard(); } $('stage').classList.remove('drones');
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
@@ -204,6 +220,120 @@ $('pause').addEventListener('click', pause);
 $('spin').addEventListener('click', () => { rotateCamera(90); detector.settle(); });
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else if (room) { room.wake(); stayAwake(); } });
+
+/* ---------- Drone Invasion ---------- */
+look.onUpsideDown = () => { side = -side; store.set('tagfield.side', side); layout(); };
+let easy = store.get('tagfield.easy') === '1', shownBoard = 'today', boardData = null, run = null;
+// How many stage pixels one unit of slope covers, so drawn drones line up with the camera picture.
+const focal = () => { const { w, h } = picture(); return (Math.max(w, h) / 2 / Math.tan((CAMERA_DEG / 2) * Math.PI / 180)) * view().scale; };
+const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
+radio('[data-easy]', (d) => { easy = d.easy === '1'; store.set('tagfield.easy', d.easy); });
+radio('[data-board]', (d) => { shownBoard = d.board; drawBoard(); });
+document.querySelectorAll('[data-easy]').forEach((b) => b.setAttribute('aria-checked', (b.dataset.easy === '1') === easy));
+$('drones').addEventListener('click', () => { panel('invasion'); $('nick').value = store.get('tagfield.nick') || ''; $('droneMsg').textContent = DRONE_NOTE; $('menu').scrollTop = 0; showBoard(); });
+$('droneBack').addEventListener('click', () => panel('home'));
+const DRONE_NOTE = $('droneMsg').textContent;
+async function showBoard() { drawBoard(); const b = await readBoard(); if (!b.error) boardData = b; else boardData ??= b; drawBoard(); }
+function drawBoard() {
+  const list = boardData?.[shownBoard]?.top, line = (t) => { const li = document.createElement('li'); li.className = 'none'; li.textContent = t; return li; };
+  if (!list) { $('ranks').replaceChildren(line(boardData ? 'The leaderboard can’t be reached right now. You can still play.' : 'Loading…')); return; }
+  $('ranks').replaceChildren(...(list.length ? list.map((r, i) => {
+    const li = document.createElement('li'), el = (t, x) => { const e = document.createElement(t); e.textContent = x; return e; };
+    if (r.you) li.className = 'you'; li.append(el('i', i + 1), el('b', r.name)); if (r.easy) li.append(el('small', 'Easy')); li.append(el('span', r.score.toLocaleString('en'))); return li;
+  }) : [line(shownBoard === 'today' ? 'No scores yet today. Be the first!' : 'No scores yet. Be the first!')]));
+}
+$('launch').addEventListener('click', async () => {
+  if (busy) return;
+  // Phones only allow these straight after a tap, so they come before anything that waits.
+  busy = true; unlock(); lockLandscape(); const moving = look.start();
+  const msg = $('droneMsg'), nick = $('nick').value.trim(); store.set('tagfield.nick', nick); document.activeElement?.blur();
+  $('launch').textContent = 'Starting…';
+  try {
+    if (nick) { run = await startRun(nick, easy); if (run.error === 'name') throw new Error('Please pick another nickname: 2 to 12 letters, nothing rude, no phone numbers.'); } else run = null;
+    await moving; await openCamera(video); await startInvasion();
+  } catch (e) { toMenu(); panel('invasion'); msg.textContent = e.message; $('menu').scrollTop = 0; }
+  busy = false; $('launch').textContent = 'Start';
+});
+async function playDronesAgain() {
+  if (busy) return; busy = true;
+  const nick = store.get('tagfield.nick'); $('primary').textContent = 'Starting…';
+  run = nick ? await startRun(nick, easy) : null;
+  try { await startInvasion(); } finally { busy = false; }
+}
+async function startInvasion() {
+  dropClip(); drones.clear(); setStage(new Invasion({ weapon: chosen, easy, seed: Math.floor(Math.random() * 1e9) }));
+  const mine = match; look.centre(); stayAwake();
+  $('loading').textContent = 'Clear some space around you. Turn on the spot, don’t walk.'; $('loading').hidden = false;
+  if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; }
+  for (const n of [3, 2, 1]) { if (match !== mine) return; $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 900)); }
+  $('loading').hidden = true; if (match !== mine) return;
+  look.centre(); sfx.go(); last = performance.now(); screen_('play'); startClip();
+  if (!look.moving) say('Drag the screen to look around');
+  if (document.hidden) pause();
+}
+function wireDrones(on) {
+  const m = match; let toldAt = -1e9; const tell = (t, zone) => { if (m.elapsed - toldAt < 600) return; toldAt = m.elapsed; fx.damage(t, zone); };
+  on('wave', ({ wave, boss }) => { drawGear(); if (boss) { sfx.boss(); say('Boss! Hit the 3 glowing spots', true); } else { sfx.wave(); say(`Wave ${wave}`, true); if (wave === 4) say('Shields: use a grenade or flash'); } });
+  on('cleared', () => { sfx.tagged(); say('Wave clear, shield +30'); });
+  on('zap', () => sfx.zap());
+  on('struck', () => { sfx.struck(); buzz([50, 30, 50]); const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); });
+  on('pop', (b) => { sfx.pop(); drones.burst(b, 0.45); });
+  on('dhit', ({ d, damage, note, core }) => {
+    const zone = core !== undefined ? 'head' : 'body'; fx.marker(zone, d.hp <= 0.5); fx.sparks();
+    if (note === 'armour') { tell('Aim for a glowing spot', zone); sfx.clank(); } else if (note === 'shield') { tell('Shield', zone); sfx.clank(); } else { fx.damage(damage, zone); sfx.hit(zone); }
+  });
+  on('core', ({ d, core }) => { const c = m.cores(d)[core]; drones.burst({ ...c, dist: d.dist - 1 }, 0.8, true); sfx.smash(); rec?.mark(); buzz(60); });
+  on('stunned', () => sfx.pop());
+  on('kill', ({ d, streak }) => {
+    drones.burst(d, d.kind === 'boss' ? 2.4 : 0.8, true); sfx.smash(); buzz(d.kind === 'boss' ? [80, 40, 80, 40, 160] : [30, 30, 40]);
+    if (d.kind === 'boss') { say('Boss down!', true); rec?.mark(); } else if (streak % 5 === 0) { say(`${streak} in a row!`, true); rec?.mark(); } else if (d.kind === 'tank' || m.killed === 1) rec?.mark();
+  });
+  on('ended', ({ won }) => { if (won) { rec?.mark(); sfx.win(); } else sfx.out(); firing = false; setAim(false); setTimeout(() => { if (match === m) endInvasion(m); }, won ? 1500 : 700); });
+}
+async function endInvasion(m) {
+  const s = m.stats, best = +store.get('tagfield.drones') || 0, record = s.score > best; if (record) store.set('tagfield.drones', s.score);
+  showSheet(m.won ? 'You beat the boss!' : 'Shield down', [...droneRows(m), ['Your best', Math.max(best, s.score)]], 'Play again', playDronesAgain);
+  finishClip();
+  const box = $('boardMsg'), tell = (t) => { if (match === m && document.body.dataset.screen === 'sheet') { box.textContent = t; box.hidden = false; } }, id = run?.run;
+  if (!run) { tell('Add a nickname before you play to join the leaderboard.'); return; }
+  run = null; const r = id ? await finishRun(id, { score: s.score, wave: Math.max(1, m.wave), won: m.won, ms: Math.round(m.elapsed) }) : { error: 'offline' };
+  if (r.error) { tell('Your score couldn’t be added to the leaderboard this time.'); return; }
+  boardData = r; tell(`You’re number ${r.today.rank} today and number ${r.all.rank} of all time.`);
+}
+function drawDrones(dt) {
+  if (held.size) look.drag((held.has('ArrowLeft') - held.has('ArrowRight')) * dt * 1.8, (held.has('ArrowUp') - held.has('ArrowDown')) * dt * 1.2, 1);
+  look.update(screenAngle(), turn); drones.render(match, look.q, focal(), dt);
+  const { w, h } = picture(), k = view().scale;
+  for (const b of match.thrown) if (b.dir) { const p = drones.project(b.dir); b.at.x = (p.x - sw / 2) / k + w / 2; b.at.y = (p.y - sh / 2) / k + h / 2; }
+}
+function drawDroneHud() {
+  const [fxx, , fz] = look.dir, yaw = Math.atan2(fxx, -fz), boss = match.drones.find((d) => d.kind === 'boss');
+  $('clock').textContent = match.wave ? `Wave ${match.wave}/5` : 'Get ready'; $('score').textContent = `${match.stats.score} pts`;
+  $('mine').firstChild.style.width = `${match.shield}%`; $('mine').classList.toggle('low', match.shield <= 35);
+  if ($('boss').hidden === !!boss) $('boss').hidden = !boss; if (boss) $('boss').querySelector('u').style.width = `${(boss.hp / boss.max) * 100}%`;
+  drones.drawRadar(match, yaw);
+  // Arrows at the edge of the screen: light balls first, then the nearest drones.
+  const box = $('threats'), off = [...match.balls, ...match.drones].map((o) => ({ o, p: drones.project([Math.sin(o.yaw) * Math.cos(o.pitch), Math.sin(o.pitch), -Math.cos(o.yaw) * Math.cos(o.pitch)]) }))
+    .filter(({ p }) => !p.ahead || p.x < 0 || p.x > sw || p.y < 0 || p.y > sh).sort((a, b) => a.o.dist - b.o.dist).slice(0, 3);
+  while (box.children.length < 3) box.append(document.createElement('i'));
+  [...box.children].forEach((e, i) => {
+    const t = off[i]; if (e.hidden === !!t) e.hidden = !t; if (!t) return;
+    let dx = t.p.x - sw / 2, dy = t.p.ahead ? t.p.y - sh / 2 : 0; const n = Math.hypot(dx, dy) || 1; dx /= n; dy /= n;
+    const r = Math.min((sw / 2 - 240) / Math.max(1e-3, Math.abs(dx)), (sh / 2 - 60) / Math.max(1e-3, Math.abs(dy)));
+    e.className = t.o.kind ? '' : 'ball'; e.style.transform = `translate(${sw / 2 + dx * r}px,${sh / 2 + dy * r}px) rotate(${Math.atan2(dy, dx)}rad)`;
+  });
+}
+// Dragging turns the view where there are no motion sensors, and nudges it where there are.
+let dragId = null, dragX = 0, dragY = 0;
+hud.addEventListener('pointerdown', (e) => { if (match?.invasion && playing() && !e.target.closest('button')) { dragId = e.pointerId; dragX = e.clientX; dragY = e.clientY; } });
+addEventListener('pointermove', (e) => {
+  if (e.pointerId !== dragId) return;
+  const x = e.clientX - dragX, y = e.clientY - dragY; dragX = e.clientX; dragY = e.clientY;
+  if (match?.invasion) look.drag(...(turn === 90 ? [y, -x] : turn === -90 ? [-y, x] : [x, y]), 1.4 / focal());
+});
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (e.pointerId === dragId) dragId = null; });
+const held = new Set();
+addEventListener('keydown', (e) => { if (match?.invasion && e.key.startsWith('Arrow')) { e.preventDefault(); held.add(e.key); } }); addEventListener('keyup', (e) => held.delete(e.key));
 
 /* ---------- highlight clips ---------- */
 let rec = null, clip = null, canRecord = false, wantClips = store.get('tagfield.clips') !== 'off';
@@ -246,6 +376,7 @@ function paintClip(g, W, H) {
   const k = Math.max(W / sw, H / sh), ox = (W - sw * k) / 2, oy = (H - sh * k) / 2, F = '"Barlow Condensed", sans-serif';
   const { rotate } = picture(), s = view().scale * k, vw = video.videoWidth, vh = video.videoHeight;
   g.save(); g.translate(W / 2, H / 2); g.rotate((rotate * Math.PI) / 180); g.drawImage(video, (-vw * s) / 2, (-vh * s) / 2, vw * s, vh * s); g.restore();
+  if (match.invasion) g.drawImage($('world'), ox, oy, sw * k, sh * k);
   g.drawImage($('fx'), ox, oy, sw * k, sh * k);
   const scoped = hud.classList.contains('scoped');
   if (scoped) {
@@ -269,7 +400,7 @@ function paintClip(g, W, H) {
 /* ---------- playing a friend ---------- */
 let room = null, seen = null;
 const BUILD = new URL(import.meta.url).searchParams.get('v') || '';
-const panel = (id) => { for (const p of ['home', 'join', 'room']) $(p).hidden = p !== id; };
+const panel = (id) => { document.body.dataset.panel = id; for (const p of ['home', 'invasion', 'join', 'room']) $(p).hidden = p !== id; };
 const hashCode = () => (location.hash.slice(1).toUpperCase().match(/^[A-Z]{4}$/) || [''])[0];
 function openJoin() {
   panel('join'); $('name').value = store.get('tagfield.name') || ''; $('code').value = hashCode();
@@ -510,6 +641,7 @@ function frame(now) {
   }
   if (mode === 'scan') { placeVideo(); fx.draw(detector.fresh(), view(), null); }
   if (mode === 'sheet' && match) placeVideo(); // so rotating the camera shows at once
+  if (match?.invasion && mode !== 'sheet') drawDrones(dt);
   if (match?.versus) match.tick(gone * 1000); // a match against a friend doesn't wait for anyone
   if (mode !== 'sheet' && mode !== 'scan') gun.render(dt);
   if (!match) return;
@@ -521,6 +653,7 @@ function frame(now) {
   hud.classList.toggle('dot', aiming && match.weapon === 'carbine');
   drawBlind(now);
   if (match.versus) drawVersus();
+  else if (match.invasion) drawDroneHud();
   else {
     $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);
     $('score').textContent = `${match.stats.score} pts`;
@@ -543,7 +676,7 @@ function layout() {
   [sw, sh] = turn ? [H, W] : [W, H];
   stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
   stage.style.setProperty('--turn', `${turn}deg`); stage.dataset.turn = turn; $('flip').hidden = !turn;
-  gun.resize(); fx.resize();
+  gun.resize(); fx.resize(); drones.resize(sw, sh);
 }
 // Android can really lock to landscape, in full screen. Elsewhere this does nothing and the stage turns instead.
 async function lockLandscape() {

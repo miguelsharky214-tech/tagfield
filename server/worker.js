@@ -1,6 +1,7 @@
 // Cloudflare Worker: one Durable Object per room code. It relays nothing it hasn't checked, and never sees video.
 import { DurableObject } from 'cloudflare:workers';
 import { RoomGame } from './room.js';
+import { cleanName, believable, boards, stale, dayOf } from './scores.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no accidental words
 const CODE = /^[B-DF-HJ-NP-TV-XZ]{4}$/;
@@ -21,6 +22,16 @@ export default {
         if (await env.ROOMS.get(env.ROOMS.idFromName(code)).claim()) return Response.json({ code }, { headers: cors });
       }
       return new Response('No free rooms', { status: 503, headers: cors });
+    }
+    if (url.pathname === '/scores' || url.pathname === '/scores/start' || url.pathname === '/scores/finish') {
+      const board = env.SCORES.get(env.SCORES.idFromName('invasion')), who = request.headers.get('CF-Connecting-IP') || '';
+      let out;
+      if (url.pathname === '/scores' && request.method === 'GET') out = await board.read(url.searchParams.get('pid') || '');
+      else if (request.method === 'POST' && +(request.headers.get('Content-Length') || 0) < 1000) {
+        let body; try { const text = await request.text(); if (text.length < 1000) body = JSON.parse(text); } catch {}
+        out = body && typeof body === 'object' ? await board[url.pathname === '/scores/start' ? 'start' : 'finish'](body, who) : { error: 'bad' };
+      } else out = { error: 'bad' };
+      return Response.json(out, { headers: { ...cors, 'Cache-Control': 'no-store' } });
     }
     const code = url.pathname.match(/^\/room\/([A-Z]{4})$/)?.[1];
     if (code && CODE.test(code) && request.headers.get('Upgrade') === 'websocket') return env.ROOMS.get(env.ROOMS.idFromName(code)).fetch(request);
@@ -117,5 +128,40 @@ export class Room extends DurableObject {
     for (const pid of this.sockets.keys()) this.send(pid, { t: 'state', ...this.game.view(pid, now) });
     clearTimeout(this.timer);
     if (this.game.nextAt) this.timer = setTimeout(() => this.push(), Math.max(0, this.game.nextAt - now) + 5);
+  }
+}
+
+/** One object holds the Drone Invasion leaderboard. It stores a nickname, a random id and scores, nothing else. */
+export class Scores extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env); this.sql = ctx.storage.sql; this.calls = new Map(); // calls per address, in memory only
+    this.sql.exec('CREATE TABLE IF NOT EXISTS scores (pid TEXT, day INTEGER, name TEXT, score INTEGER, easy INTEGER, at INTEGER, PRIMARY KEY (pid, day))');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS runs (id TEXT PRIMARY KEY, pid TEXT, name TEXT, easy INTEGER, at INTEGER)');
+  }
+  #rows() { return this.sql.exec('SELECT * FROM scores').toArray(); }
+  #busy(who) {
+    const now = Date.now(), c = this.calls.get(who);
+    if (!c || now > c.until) { if (this.calls.size > 5000) this.calls.clear(); this.calls.set(who, { n: 1, until: now + 60_000 }); return false; }
+    return ++c.n > 60; // a whole shop may share one address
+  }
+  read(pid) { return boards(this.#rows(), Date.now(), pid); }
+  start(body, who) {
+    if (this.#busy(who)) return { error: 'busy' };
+    if (!/^[\w-]{16,64}$/.test(body.pid)) return { error: 'bad' };
+    const name = cleanName(body.name); if (!name) return { error: 'name' };
+    const run = crypto.randomUUID(), now = Date.now();
+    this.sql.exec('DELETE FROM runs WHERE at < ?', now - 3_600_000);
+    this.sql.exec('INSERT INTO runs VALUES (?, ?, ?, ?, ?)', run, body.pid, name, body.easy ? 1 : 0, now);
+    return { run, name };
+  }
+  finish(body, who) {
+    if (this.#busy(who)) return { error: 'busy' };
+    const run = typeof body.run === 'string' && this.sql.exec('SELECT * FROM runs WHERE id = ?', body.run).toArray()[0], now = Date.now();
+    if (!run) return { error: 'bad' };
+    this.sql.exec('DELETE FROM runs WHERE id = ?', run.id); // each run counts once
+    if (!believable({ score: body.score, wave: body.wave, won: body.won, ms: body.ms, easy: !!run.easy }, now - run.at)) return { error: 'bad' };
+    this.sql.exec('INSERT INTO scores VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (pid, day) DO UPDATE SET name = excluded.name, score = excluded.score, easy = excluded.easy, at = excluded.at WHERE excluded.score > score', run.pid, dayOf(now), run.name, body.score, run.easy, now);
+    const rows = this.#rows(); for (const r of stale(rows, now)) this.sql.exec('DELETE FROM scores WHERE pid = ? AND day = ?', r.pid, r.day);
+    return boards(rows, now, run.pid);
   }
 }

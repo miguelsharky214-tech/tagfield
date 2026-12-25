@@ -1,7 +1,7 @@
 // Keeps the seconds around each tag and joins them into one short video, all on the phone.
 // Frames are compressed as they happen and only the last few seconds are kept, so memory stays small
 // and nothing has to be compressed twice.
-import { redraw } from './audio.js?v=my2r1aai';
+import { redraw } from './audio.js?v=my2sjhob';
 
 const BEFORE = 3, AFTER = 1.4, MAX_SECONDS = 45, WIDTH = 1280, FPS = 30, BITRATE = 5_000_000;
 const CODECS = ['avc1.640020', 'avc1.4d0020', 'avc1.42001f'];

@@ -8,7 +8,7 @@ const WHITE = '#f6f1e7', ORANGE = '#ff6a1f', DARK = '#3a4048', BLACK = '#23272d'
 
 /* ---------- ink and tone ---------- */
 const shared = { px: { value: new THREE.Vector2(1, 1) }, line: { value: 2 }, flash: { value: 0 }, dpr: { value: 1 } };
-const toneMaterial = (color, { shine = 0, map = null, glow = false } = {}) => new THREE.ShaderMaterial({
+export const toneMaterial = (color, { shine = 0, map = null, glow = false } = {}) => new THREE.ShaderMaterial({
   uniforms: { color: { value: new THREE.Color(color).convertLinearToSRGB() }, map: { value: map }, hasMap: { value: map ? 1 : 0 }, shine: { value: shine }, glow: { value: glow ? 1 : 0 }, flash: shared.flash, dpr: shared.dpr },
   vertexShader: 'varying vec3 vN, vP; varying vec2 vUv; void main(){ vUv = uv; vN = normalMatrix * normal; vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; gl_Position = projectionMatrix * p; }',
   fragmentShader: `
@@ -34,13 +34,13 @@ const toneMaterial = (color, { shine = 0, map = null, glow = false } = {}) => ne
     }`,
 });
 // The outline is each part drawn again, pushed outwards on screen by a fixed pen width, back faces only.
-const inkMaterial = new THREE.ShaderMaterial({
+export const inkMaterial = new THREE.ShaderMaterial({
   side: THREE.BackSide, uniforms: { px: shared.px, line: shared.line, ink: { value: new THREE.Color(INK).convertLinearToSRGB() } },
   vertexShader: 'attribute vec3 soft; uniform vec2 px; uniform float line; void main(){ vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.); vec2 n = (projectionMatrix * vec4(normalMatrix * soft, 0.)).xy; n = normalize(n * vec2(px.x, px.y) + 1e-6); p.xy += n * line / px * 2. * max(p.w, 0.); gl_Position = p; }',
   fragmentShader: 'uniform vec3 ink; void main(){ gl_FragColor = vec4(ink, 1.); }',
 });
 // Outlines need normals that agree at every corner, or they split open there.
-function soften(geo) {
+export function soften(geo) {
   const p = geo.attributes.position, n = geo.attributes.normal, sums = new Map(), key = (i) => `${Math.round(p.getX(i) * 5e4)},${Math.round(p.getY(i) * 5e4)},${Math.round(p.getZ(i) * 5e4)}`;
   for (let i = 0; i < p.count; i++) { const k = key(i), v = sums.get(k) ?? [0, 0, 0]; v[0] += n.getX(i); v[1] += n.getY(i); v[2] += n.getZ(i); sums.set(k, v); }
   const out = new Float32Array(p.count * 3);
@@ -64,7 +64,7 @@ const decal = (w, h, draw) => new THREE.MeshBasicMaterial({ map: Object.assign(p
 const lettering = (text, color, size = 84) => decal(512, 128, (g) => { g.fillStyle = color; g.font = `700 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 256, 68); });
 const stripes = () => decal(256, 128, (g) => { g.fillStyle = ORANGE; for (let x = -128; x < 256; x += 64) { g.beginPath(); g.moveTo(x, 128); g.lineTo(x + 34, 128); g.lineTo(x + 98, 0); g.lineTo(x + 64, 0); g.fill(); } });
 
-const mats = () => ({
+export const mats = () => ({
   white: toneMaterial(WHITE, { map: wear(WHITE, 'rgba(60,56,60,.55)') }), orange: toneMaterial(ORANGE, { map: wear(ORANGE, 'rgba(90,24,0,.5)') }),
   dark: toneMaterial(DARK, { shine: 0.35 }), black: toneMaterial(BLACK, { shine: 0.3 }), steel: toneMaterial(STEEL, { shine: 1 }),
   tip: toneMaterial(ORANGE, { shine: 0.5 }), glow: toneMaterial(ICE, { glow: true }), lens: toneMaterial('#2f7fd0', { shine: 2.2 }),

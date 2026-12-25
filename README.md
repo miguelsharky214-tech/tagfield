@@ -25,6 +25,14 @@ Everyone has a 100-point shield. Head tags do 1.7× damage and arms or legs 0.65
 
 Everyone has 2 grenades and 2 flashbangs per match. They land where the crosshair points and go off after 1.5 seconds. A grenade takes 70 shield from every enemy the camera sees near it. A flashbang turns their screen white for 3 seconds.
 
+## Drone Invasion
+
+A single-player game that needs nobody in view. Drones fly in from every side over five waves, about 2 to 3 minutes, with a boss at the end. Turn on the spot to find them: the radar shows where they are and arrows point to what is off screen. Shoot their light balls before they arrive. Shielded drones shrug off shots until a grenade or flashbang hits them, and the boss can only be hurt at its three glowing spots. **Easy** has slower drones and more forgiving aim, and scores lower.
+
+The game follows the phone with its motion sensors. iPhones ask permission first; without it, drag the screen to look around (arrow keys work on a computer). A web page can tell which way a phone points but not where it is, so walking doesn't move the drones.
+
+The leaderboard shows the top 20 today (Manila time) and of all time. It stores a nickname, a random id for the phone, and scores. Rude names and phone numbers are refused, and so are scores the game couldn't give, or that arrive sooner than the game takes to play. A determined cheat could still fake a believable score, so don't hand out prizes on it alone.
+
 ## Highlight clips
 
 With **Record my highlights** on, the game keeps the few seconds around each of your tags and joins them into one video of up to 45 seconds. You can watch, save or share it on the results screen. It is made on the phone and never uploaded, and it is gone when the next round starts. The sound is the game's own, not the microphone. It needs Safari 16.4 or newer, or a current Chrome; where a phone can't record, the switch is hidden.
@@ -39,6 +47,7 @@ With **Record my highlights** on, the game keeps the few seconds around each of 
 | `src/recorder.js` | Records highlights and builds the video file |
 | `src/pan.js` | Follows camera movement, so a grenade stays on its spot |
 | `src/match.js` | Rules, ammo, shields and score, with no screen or camera code |
+| `src/invasion.js`, `src/look.js`, `src/drones.js`, `src/board.js` | Drone Invasion: rules, which way the phone points, drawing, leaderboard |
 | `src/blaster.js`, `src/fx.js`, `src/audio.js` | 3D blasters, effects and synthesised sound |
 | `src/main.js` | Screens, controls and the frame loop |
 
