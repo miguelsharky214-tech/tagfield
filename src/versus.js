@@ -1,6 +1,6 @@
 // A match with friends. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my2sjhob';
-import { Identifier, unpack } from './outfit.js?v=my2sjhob';
+import { Match } from './match.js?v=my2zap3a';
+import { Identifier, unpack } from './outfit.js?v=my2zap3a';
 
 export const TEAMS = [{ name: 'Orange', color: '#ff7a3d' }, { name: 'Blue', color: '#5cb3ff' }];
 

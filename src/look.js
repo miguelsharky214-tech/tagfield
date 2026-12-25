@@ -10,9 +10,13 @@ export function fromSensors({ alpha, beta, gamma }, screenAngle, turn) {
 }
 export const yawOf = (q) => { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(q); return Math.atan2(f.x, -f.z); };
 
+const upness = (q) => 1 - 2 * (q.x * q.x + q.z * q.z); // 1 when the picture is upright, 0 when it faces the ceiling or lies on its side
+
 export class Look {
   constructor() {
-    this.q = new THREE.Quaternion(); this.raw = null; this.at = -1e9; this.zero = null; this.yaw = 0; this.pitch = 0.08; this.on = false; this.half = 0; this.wrongSince = 0;
+    this.q = new THREE.Quaternion(); this.raw = null; this.at = -1e9; this.base = null; this.since = 0; this.yaw = 0; this.pitch = 0.08; this.on = false; this.wrongSince = 0;
+    /** Lying down or leaning far back: "ahead" is then where the phone pointed at the start, not the horizon. */
+    this.reclined = false;
     this.listen = (e) => { if (e.alpha === null || e.beta === null) return; this.raw = { alpha: e.alpha, beta: e.beta, gamma: e.gamma }; this.at = performance.now(); };
   }
   /** Must be called from a tap: iPhones ask the player first. Never throws; without motion, dragging still works. */
@@ -23,18 +27,22 @@ export class Look {
   stop() { removeEventListener('deviceorientation', this.listen); this.on = false; this.raw = null; this.at = -1e9; }
   get moving() { return !!this.raw && performance.now() - this.at < 1500; }
   /** Straight ahead is wherever the phone points now. */
-  centre() { this.zero = null; this.yaw = 0; this.pitch = 0.08; }
+  centre() { this.base = null; this.since = performance.now(); this.yaw = 0; this.pitch = 0.08; this.reclined = false; }
   drag(dx, dy, perPixel) { this.yaw -= dx * perPixel; if (!this.moving) this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy * perPixel)); }
   update(screenAngle, turn) {
-    if (this.raw && this.at > 0) {
-      const q = fromSensors(this.raw, screenAngle + this.half, turn), now = performance.now();
-      // Upside down for half a second: the player turned the phone round, or the browser gave the wrong screen angle.
-      if (1 - 2 * (q.x * q.x + q.z * q.z) > -0.6) this.wrongSince = now;
-      else if (now - (this.seenAt ?? now) > 300) this.wrongSince = now; // first reading after a pause
-      else if (now - this.wrongSince > 500) { this.wrongSince = now; if (turn) this.onUpsideDown?.(); else this.half = 180 - this.half; return this.q; }
+    const now = performance.now();
+    if (this.raw && !this.base && this.at < this.since && now - this.since < 500) return this.q; // wait for a fresh reading
+    if (this.raw && (this.base || this.at >= this.since)) {
+      const q = fromSensors(this.raw, screenAngle, turn), up = upness(q);
+      if (!this.base) {
+        this.reclined = up < 0.8 && !(turn && up < -0.8); this.wrongSince = now;
+        this.base = this.reclined ? q.clone().invert() : new THREE.Quaternion().setFromAxisAngle(Y, yawOf(q));
+      }
+      // Held the other way up on a sideways stage: turn the stage round. Never while reclined, where gravity can't tell.
+      if (this.reclined || !turn || up > -0.85 || now - (this.seenAt ?? now) > 300) this.wrongSince = now;
+      else if (now - this.wrongSince > 700) { this.wrongSince = now; this.onUpsideDown?.(); return this.q; }
       this.seenAt = now;
-      this.zero ??= yawOf(q);
-      q.premultiply(new THREE.Quaternion().setFromAxisAngle(Y, this.zero - this.yaw));
+      q.premultiply(this.base).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, -this.yaw));
       this.q.slerp(q, 0.6); // takes the tremble out of the sensors
     } else this.q.setFromEuler(E.set(this.pitch, -this.yaw, 0, 'YXZ'));
     return this.q;

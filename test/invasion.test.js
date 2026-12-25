@@ -46,3 +46,29 @@ test('turning the phone turns the view by the same amount, however it is held', 
   }
 });
 test('without sensors, dragging turns the view', () => { const l = new Look(); l.drag(-100, 0, 0.005); l.update(0, 0); assert.ok(Math.abs(yawOf(l.q) - 0.5) < 1e-6); });
+
+// A pretend phone held sideways and tipped back by `tip` degrees, then turned about the player's own body.
+const lying = async (tip, turnBy, setup = [90, 0]) => {
+  const THREE = await import('../vendor/three.min.js'), l = new Look(), RAD = Math.PI / 180; let t = 1000; const real = performance.now; performance.now = () => t;
+  const hold = (o) => { l.raw = o; l.at = t; };
+  try {
+    l.centre(); hold({ alpha: 0, beta: 0, gamma: -90 - tip }); for (let i = 0; i < 40; i++) { t += 16; l.at = t; l.update(...setup); } const a = l.dir, up = new THREE.Vector3(0, 1, 0).applyQuaternion(l.q).y;
+    // turning about the screen's own up is the same as rolling the phone's long side: do it on the raw orientation and read the angles back
+    const q = fromSensors({ alpha: 0, beta: 0, gamma: -90 - tip }, 0, 0).multiply(new THREE.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -turnBy * RAD));
+    const e = new THREE.Euler().setFromQuaternion(q, 'YXZ'); hold({ alpha: e.y / RAD, beta: e.x / RAD, gamma: -e.z / RAD }); for (let i = 0; i < 40; i++) { t += 16; l.at = t; l.update(...setup); }
+    return { l, a, up, b: l.dir };
+  } finally { performance.now = real; }
+};
+test('lying in bed, drones start in front, the right way up, and turning works', async () => {
+  for (const tip of [50, 80, 90, 100, 130]) for (const setup of [[90, 0], [0, 90]]) {
+    const { l, a, up, b } = await lying(tip, 25, setup);
+    assert.ok(l.reclined); assert.ok(a[2] < -0.999, `${tip}: ${a}`); assert.ok(up > 0.999, `${tip}: up ${up}`);
+    assert.ok(Math.abs(Math.abs(Math.atan2(b[0], -b[2])) * 57.3 - 25) < 1, `${tip}: ${b}`); assert.ok(Math.abs(b[1]) < 0.02, `${tip}: stays level ${b}`);
+  }
+  assert.equal((await lying(10, 0)).l.reclined, false);
+});
+test('lying down, no drone comes from behind', () => {
+  const m = new Invasion({ weapon: 'carbine' }); m.front = true; const seen = []; m.addEventListener('arrive', (e) => seen.push(Math.abs(e.detail.home) * 57.3));
+  while (!m.over) { m.tick(33); m.shield = 100; for (const d of m.drones) if (d.dist < 10) m.burst('grenade', dirOf(d.yaw, d.pitch)); }
+  assert.ok(seen.length > 25); assert.ok(Math.max(...seen) < 70, `${Math.max(...seen)}`);
+});

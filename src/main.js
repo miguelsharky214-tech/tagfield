@@ -1,19 +1,19 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2sjhob';
-import { VersusMatch, TEAMS } from './versus.js?v=my2sjhob';
-import { Room, createRoom } from './net.js?v=my2sjhob';
-import { SERVER } from './config.js?v=my2sjhob';
-import { Invasion } from './invasion.js?v=my2sjhob';
-import { Look } from './look.js?v=my2sjhob';
-import { DroneView, CAMERA_DEG } from './drones.js?v=my2sjhob';
-import { readBoard, startRun, finishRun } from './board.js?v=my2sjhob';
-import { Match } from './match.js?v=my2sjhob';
-import { Detector, isUpright } from './detector.js?v=my2sjhob';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2sjhob';
-import { BlasterView } from './blaster.js?v=my2sjhob';
-import { Fx } from './fx.js?v=my2sjhob';
-import { openCamera, closeCamera } from './camera.js?v=my2sjhob';
-import { Recorder } from './recorder.js?v=my2sjhob';
-import { sfx, unlock, buzz, listen } from './audio.js?v=my2sjhob';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2zap3a';
+import { VersusMatch, TEAMS } from './versus.js?v=my2zap3a';
+import { Room, createRoom } from './net.js?v=my2zap3a';
+import { SERVER } from './config.js?v=my2zap3a';
+import { Invasion } from './invasion.js?v=my2zap3a';
+import { Look } from './look.js?v=my2zap3a';
+import { DroneView, CAMERA_DEG } from './drones.js?v=my2zap3a';
+import { readBoard, startRun, finishRun } from './board.js?v=my2zap3a';
+import { Match } from './match.js?v=my2zap3a';
+import { Detector, isUpright } from './detector.js?v=my2zap3a';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2zap3a';
+import { BlasterView } from './blaster.js?v=my2zap3a';
+import { Fx } from './fx.js?v=my2zap3a';
+import { openCamera, closeCamera } from './camera.js?v=my2zap3a';
+import { Recorder } from './recorder.js?v=my2zap3a';
+import { sfx, unlock, buzz, listen } from './audio.js?v=my2zap3a';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -198,7 +198,8 @@ const rows = (s) => [['Score', s.score], ['Tags', s.tags], ['Head tags', s.headT
 function pause() {
   if (!playing()) return;
   if (match.versus) { showSheet('Match still on', versusRows(), 'Resume', () => screen_(match.live ? 'play' : 'count')); return; }
-  showSheet('Paused', match.invasion ? droneRows(match) : rows(match.stats), 'Resume', () => { last = performance.now(); screen_('play'); });
+  showSheet('Paused', match.invasion ? droneRows(match) : rows(match.stats), 'Resume', () => { last = performance.now(); if (match.invasion) look.centre(); screen_('play'); });
+  if (match.invasion) { $('boardMsg').textContent = 'Drones in the wrong place? Point your phone where you want them, then tap Resume.'; $('boardMsg').hidden = false; }
 }
 function finish(s) {
   const best = +store.get('tagfield.best') || 0, record = s.score > best;
@@ -302,7 +303,8 @@ async function endInvasion(m) {
 }
 function drawDrones(dt) {
   if (held.size) look.drag((held.has('ArrowLeft') - held.has('ArrowRight')) * dt * 1.8, (held.has('ArrowUp') - held.has('ArrowDown')) * dt * 1.2, 1);
-  look.update(screenAngle(), turn); drones.render(match, look.q, focal(), dt);
+  look.update(screenAngle(), turn); if (look.reclined && !match.front) { say('Leaning back: drones stay in front of you'); match.gather(); } match.front = look.reclined;
+  drones.render(match, look.q, focal(), dt);
   const { w, h } = picture(), k = view().scale;
   for (const b of match.thrown) if (b.dir) { const p = drones.project(b.dir); b.at.x = (p.x - sw / 2) / k + w / 2; b.at.y = (p.y - sh / 2) / k + h / 2; }
 }

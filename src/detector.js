@@ -1,9 +1,9 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, decodeFaint, Tracker } from './tracks.js?v=my2sjhob';
-import { createModel, SIZE } from './model.js?v=my2sjhob';
+import { decode, decodeFaint, Tracker } from './tracks.js?v=my2zap3a';
+import { createModel, SIZE } from './model.js?v=my2zap3a';
 
-import { outline, shift } from './pan.js?v=my2sjhob';
-import { looksOf, PLAIN } from './outfit.js?v=my2sjhob';
+import { outline, shift } from './pan.js?v=my2zap3a';
+import { looksOf, PLAIN } from './outfit.js?v=my2zap3a';
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.min(a.s, b.s) });
 /** Is this person standing the right way up, with shoulders clearly above hips? */
@@ -55,7 +55,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my2sjhob', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my2zap3a', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);

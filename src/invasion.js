@@ -1,7 +1,7 @@
 // Drone Invasion: the rules of the single-player game. Drones live on a sphere around the player, as a direction
 // (yaw to the right, pitch up, in radians) and a distance, because a web page can tell which way a phone points but
 // not where it is. No drawing and no sensors here, so whole games can be played in the tests.
-import { Match, WEAPONS, GEAR } from './match.js?v=my2sjhob';
+import { Match, WEAPONS, GEAR } from './match.js?v=my2zap3a';
 
 const SNIPER = { ...WEAPONS.marksman, damage: 160, rpm: 100, reloadMs: 1700 };
 const RAD = Math.PI / 180;
@@ -34,6 +34,9 @@ export class Invasion extends Match {
   }
   // Against small, quick drones the marksman needs more punch than it does against people.
   get spec() { return this.weapon === 'marksman' ? SNIPER : WEAPONS.carbine; }
+  /** Set while the player is lying or leaning back and can't turn right round: drones then come only from the front. */
+  front = false;
+  gather() { for (const d of this.drones) d.home *= 0.38; }
   get pace() { return this.easy ? 0.68 : 1; }
   /** Boss cores: three glowing spots that turn slowly around it. */
   cores(d) { return [0, 1, 2].map((i) => { const a = d.t * 0.55 + (i * 2 * Math.PI) / 3, r = 1.28 / d.dist; return { i, yaw: d.yaw + (Math.cos(a) * r) / Math.cos(d.pitch), pitch: d.pitch + Math.sin(a) * r, alive: d.cores[i] > 0 }; }); }
@@ -67,7 +70,7 @@ export class Invasion extends Match {
     this.emit('wave', { wave: this.wave, boss: this.wave === WAVES });
   }
   #spawn(kind, deg) {
-    const k = KINDS[kind], yaw = deg * RAD + (this.rnd() - 0.5) * 0.12, hp = Math.round(k.hp * (this.easy ? 0.75 : 1));
+    const k = KINDS[kind], yaw = deg * (this.front ? 0.38 : 1) * RAD + (this.rnd() - 0.5) * 0.12, hp = Math.round(k.hp * (this.easy ? 0.75 : 1));
     const d = { id: this.nextId++, kind, home: yaw, yaw, pitch: (4 + this.rnd() * 12) * RAD, base: (kind === 'boss' ? 3 : -2 + this.rnd() * 12) * RAD, dist: 26, hp, max: hp, up: !!k.shield, stun: 0, t: this.rnd() * 6, shootAt: 0, charge: 0, bump: 0 };
     if (kind === 'boss') d.cores = [hp / 3, hp / 3, hp / 3];
     d.shootAt = this.elapsed + (2.4 + this.rnd() * 2) * 1000 / this.pace;

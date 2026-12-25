@@ -29,7 +29,7 @@ Everyone has 2 grenades and 2 flashbangs per match. They land where the crosshai
 
 A single-player game that needs nobody in view. Drones fly in from every side over five waves, about 2 to 3 minutes, with a boss at the end. Turn on the spot to find them: the radar shows where they are and arrows point to what is off screen. Shoot their light balls before they arrive. Shielded drones shrug off shots until a grenade or flashbang hits them, and the boss can only be hurt at its three glowing spots. **Easy** has slower drones and more forgiving aim, and scores lower.
 
-The game follows the phone with its motion sensors. iPhones ask permission first; without it, drag the screen to look around (arrow keys work on a computer). A web page can tell which way a phone points but not where it is, so walking doesn't move the drones.
+The game follows the phone with its motion sensors. iPhones ask permission first; without it, drag the screen to look around (arrow keys work on a computer). A web page can tell which way a phone points but not where it is, so walking doesn't move the drones. Lying down or leaning back works too: ahead is then wherever the phone points at the start, and drones come only from the front. Pausing and resuming puts them back in front of the player.
 
 The leaderboard shows the top 20 today (Manila time) and of all time. It stores a nickname, a random id for the phone, and scores. Rude names and phone numbers are refused, and so are scores the game couldn't give, or that arrive sooner than the game takes to play. A determined cheat could still fake a believable score, so don't hand out prizes on it alone.
 
