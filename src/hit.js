@@ -42,7 +42,10 @@ export function bodyScale(p) {
 
 export function headCircle(p) {
   const face = p.kp.slice(0, 5).filter(seen);
-  if (!face.length) return null;
+  if (!face.length) { // seen from behind: the head sits above the middle of the shoulders
+    const l = p.kp[KP.shL], r = p.kp[KP.shR], s = bodyScale(p);
+    return seen(l) && seen(r) ? { x: (l.x + r.x) / 2, y: (l.y + r.y) / 2 - s * 0.75, r: s * 0.36 } : null;
+  }
   const x = face.reduce((n, k) => n + k.x, 0) / face.length;
   const y = face.reduce((n, k) => n + k.y, 0) / face.length;
   const faceSpan = Math.max(...face.map((k) => dist(k.x, k.y, x, y)));
@@ -64,6 +67,11 @@ export function zoneAt(p, px, py) {
     const x0 = Math.min(torso[0].x, torso[1].x) - pad, x1 = Math.max(torso[0].x, torso[1].x) + pad;
     const y0 = Math.min(torso[0].y, torso[1].y) - pad;
     if (px >= x0 && px <= x1 && py >= y0 && py <= y0 + scale * 1.6) return 'body';
+  }
+  // Side-on or turned away, some joints are guesses. Fall back on the outline of the whole person.
+  if (!torso.every(seen)) {
+    const { x0, x1, y0, y1 } = p.box, u = (px - x0) / (x1 - x0), v = (py - y0) / (y1 - y0);
+    if (u > 0.22 && u < 0.78 && v > 0.17 && v < 0.6) return 'body';
   }
   for (const [a, b] of LIMBS) {
     if (seen(p.kp[a]) && seen(p.kp[b]) && segmentDistance(px, py, p.kp[a], p.kp[b]) <= scale * 0.2) return 'limb';

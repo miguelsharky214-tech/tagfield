@@ -1,35 +1,55 @@
-// A match against one friend. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my1h7le4';
+// A match with friends. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
+import { Match } from './match.js?v=my2m27o0';
+import { Identifier, unpack } from './outfit.js?v=my2m27o0';
+
+export const TEAMS = [{ name: 'Orange', color: '#ff7a3d' }, { name: 'Blue', color: '#5cb3ff' }];
 
 export class VersusMatch extends Match {
   constructor({ room, weapon }) {
     super({ seconds: 0, weapon });
-    this.room = room; this.versus = true; this.live = false; this.outUntil = 0; this.aimedId = null;
-    this.me = { shield: 100, tags: 0 }; this.foe = { shield: 100, tags: 0, outMs: 0, name: 'Player' };
+    this.room = room; this.versus = true; this.live = false; this.outUntil = 0; this.endsAt = 0;
+    this.me = { shield: 100, tags: 0, team: 0 }; this.foe = { shield: 100, tags: 0, outMs: 0, name: 'Player' }; this.players = []; this.scores = [0, 0];
+    this.eyes = new Identifier(); this.seenAs = new Map(); // player id -> the tracked person last shot at as that player
+    this.looks = Object.entries(room.looks).map(([id, l]) => [+id, unpack(l)]);
   }
   get out() { return performance.now() < this.outUntil; }
   apply(state) {
-    const was = this.out;
-    this.live = state.phase === 'live';
+    this.live = state.phase === 'live'; this.teams = state.mode === 'teams';
     if (state.me) this.me = state.me;
     if (state.foe) this.foe = state.foe;
-    this.outUntil = state.phase === 'live' && state.me?.outMs ? performance.now() + state.me.outMs : 0;
-    if (was && !this.out) this.emit('back');
+    this.players = state.players; this.scores = state.scores;
+    this.outUntil = this.live && state.me?.outMs ? performance.now() + state.me.outMs : 0;
+    this.endsAt = state.endsIn ? performance.now() + state.endsIn : 0;
+    const looks = new Map(this.looks);
+    this.others = this.players.filter((p) => p.id !== this.me.id && looks.has(p.id)).map((p) => ({ id: p.id, look: looks.get(p.id) }));
   }
+  /** Called with everyone the detector sees, about 20 times a second. */
+  observe(people, now) { if (this.teams) this.eyes.observe(people, this.others, now); }
+  /** Which player is this tracked person? In a duel, it can only be the other one. */
+  whoIs(trackId) {
+    if (!this.teams) return this.foe;
+    const m = this.eyes.who(trackId, this.others);
+    return m && (this.players.find((p) => p.id === m.id) ?? null);
+  }
+  isFoe(trackId) { const p = this.whoIs(trackId); return !!p && (!this.teams || p.team !== this.me.team); }
+  label(trackId) { const p = this.teams && this.whoIs(trackId); return p ? { text: p.name, color: TEAMS[p.team].color } : null; }
+  shieldOf(trackId) { return this.whoIs(trackId)?.shield ?? 100; }
+  isOut(trackId) { return (this.whoIs(trackId)?.outMs ?? 0) > 0; }
+
   fire(target) {
     if (!this.live || this.out || !super.fire(target)) return false;
-    this.aimedId = target?.id ?? this.aimedId;
-    this.room.send('fire', { weapon: this.weapon, zone: target?.zone ?? null });
+    const p = target && this.whoIs(target.id), foe = p && this.isFoe(target.id);
+    if (foe) this.seenAs.set(p.id, target.id);
+    this.room.send('fire', { weapon: this.weapon, zone: foe ? target.zone : null, to: foe ? p.id : undefined });
     return true;
   }
   reload() { if (this.out || !super.reload()) return false; this.room.send('reload', { weapon: this.weapon }); return true; }
-  // With two players, the person on camera can only be the other one.
-  shieldOf() { return this.foe.shield; }
-  isOut() { return this.foe.outMs > 0; }
   hitTarget() {} // the server decides
-  confirmed({ zone, damage, shield, tagged }) {
-    this.foe.shield = shield; this.stats.hits++;
-    this.emit('hit', { id: this.aimedId, zone, damage, shield });
-    if (tagged) { if (zone === 'head') this.stats.headTags++; this.emit('tagged', { id: this.aimedId, zone }); }
+  confirmed({ id, name, zone, damage, shield, tagged }) {
+    const p = this.teams ? this.players.find((q) => q.id === id) : this.foe, track = this.seenAs.get(id);
+    if (p) p.shield = shield;
+    this.stats.hits++;
+    this.emit('hit', { id: track, zone, damage, shield });
+    if (tagged) { if (zone === 'head') this.stats.headTags++; this.emit('tagged', { id: track, zone, name }); }
   }
 }

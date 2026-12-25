@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomGame, COUNTDOWN_MS, GOAL } from '../server/room.js';
+import { RoomGame, COUNTDOWN_MS, GOAL, MATCH_MS, MAX_PLAYERS } from '../server/room.js';
 
 function live() {
   const g = new RoomGame(); g.join('a', 'Ana'); g.join('b', 'Ben');
@@ -11,8 +11,8 @@ function live() {
 const body = { weapon: 'carbine', zone: 'body' };
 const tag = (g, who, t) => { let h; for (let i = 0; i < 5; i++) h = g.fire(who, body, t + i * 100); return h; };
 
-test('a third player is turned away, but a returning one is not', () => {
-  const g = live(); assert.equal(g.join('c', 'Cy'), 'full'); g.drop('a'); assert.equal(g.join('a', 'Ana'), null);
+test('nobody new joins a running match, but a returning player can', () => {
+  const g = live(); assert.equal(g.join('c', 'Cy'), 'playing'); g.drop('a'); assert.equal(g.join('a', 'Ana'), null);
 });
 test('five body hits tag out for three seconds, and the tagged player cannot fire', () => {
   const g = live(); assert.ok(tag(g, 'a', 6000).tagged);
@@ -47,4 +47,58 @@ test('a room survives being saved and loaded, and never shows tokens', () => {
 });
 test('when one player leaves, the other waits in the lobby', () => {
   const g = live(); g.leave('b'); assert.equal(g.phase, 'lobby'); assert.equal(g.view('a', 0).foe, null);
+});
+
+/* ---- teams ---- */
+const look = (n) => Array.from({ length: 48 }, (_, i) => (i === n ? 255 : 0));
+function crowd(n) {
+  const g = new RoomGame();
+  for (let i = 0; i < n; i++) assert.equal(g.join('p' + i, 'P' + i), null);
+  g.players.forEach((p, i) => g.setLook(p.id, look(i)));
+  return g;
+}
+function teams(n = 10) {
+  const g = crowd(n); for (let i = 0; i < n; i++) g.ready('p' + i, true, 0);
+  g.tick(COUNTDOWN_MS); assert.equal(g.phase, 'live'); assert.equal(g.mode, 'teams'); return g;
+}
+const at = (g, to, t) => ({ weapon: 'carbine', zone: 'body', to: g.players.find((p) => p.pid === to).id });
+const tagP = (g, a, b, t) => { let h; for (let i = 0; i < 5; i++) h = g.fire(a, at(g, b), t + i * 100); return h; };
+
+test('ten players fit, in two teams of five, and the eleventh is told it is full', () => {
+  const g = crowd(MAX_PLAYERS); assert.equal(g.join('late', 'Late'), 'full');
+  assert.deepEqual([0, 1].map((t) => g.players.filter((p) => p.team === t).length), [5, 5]);
+  g.setTeam('p0', 1); assert.equal(g.players[0].team, 0, 'a full team takes nobody else');
+});
+test('three or more need outfits and two sides before starting', () => {
+  const g = new RoomGame(); for (const p of 'abc') g.join(p, p); for (const p of 'abc') g.ready(p, true, 0);
+  assert.equal(g.phase, 'lobby'); assert.equal(g.need, 'scan');
+  assert.equal(g.setLook(1, [1, 2, 3]), false); assert.equal(g.setLook(1, Array(48).fill('x')), false);
+  g.players.forEach((p, i) => g.setLook(p.id, look(i))); g.setTeam('b', 0); assert.equal(g.need, 'teams');
+  g.setTeam('b', 1); g.ready('a', true, 0); assert.equal(g.phase, 'countdown');
+});
+test('hits go to the named player, never to a teammate', () => {
+  const g = teams(); // even numbers are one team, odd the other
+  assert.equal(g.fire('p0', at(g, 'p2'), 6000), null, 'teammate');
+  assert.equal(g.fire('p0', { weapon: 'carbine', zone: 'body' }, 6200), null, 'nobody named');
+  const h = g.fire('p0', at(g, 'p3'), 6400); assert.equal(h.to, 'p3'); assert.equal(h.shield, 80);
+  assert.equal(g.view('p1', 6400).me.shield, 100);
+});
+test('most tags when time runs out wins, and a draw is a draw', () => {
+  const g = teams(4); tagP(g, 'p0', 'p1', 6000); tagP(g, 'p1', 'p0', 12000);
+  assert.deepEqual(g.view('p0', 12500).scores, [1, 1]);
+  const d = new RoomGame(JSON.parse(JSON.stringify(g))); d.tick(COUNTDOWN_MS + MATCH_MS); assert.equal(d.phase, 'over'); assert.equal(d.view('p0', 0).won, null);
+  tagP(g, 'p2', 'p3', 14000); assert.equal(g.nextAt < COUNTDOWN_MS + MATCH_MS, true); g.tick(COUNTDOWN_MS + MATCH_MS);
+  assert.equal(g.view('p0', 0).won, true); assert.equal(g.view('p3', 0).won, false);
+});
+test('a team match survives someone leaving, keeps their tags, and stops when a team is empty', () => {
+  const g = teams(4); tagP(g, 'p0', 'p1', 6000); g.leave('p0', 7000);
+  assert.equal(g.phase, 'live'); assert.equal(g.score(0), 1); g.leave('p2', 7100); assert.equal(g.phase, 'lobby');
+});
+test('only the host can remove a player, and an unready one leaving can start the match', () => {
+  const g = crowd(4); assert.equal(g.kick('p1', g.players[3].id, 0), null);
+  for (const p of ['p0', 'p1', 'p2']) g.ready(p, true, 0); assert.equal(g.phase, 'lobby');
+  assert.equal(g.kick('p0', g.players[3].id, 0), 'p3'); assert.equal(g.phase, 'countdown');
+});
+test('someone offline does not hold up the lobby and is not in the match', () => {
+  const g = crowd(4); g.drop('p3'); for (const p of ['p0', 'p1', 'p2']) g.ready(p, true, 0); assert.equal(g.phase, 'countdown'); assert.equal(g.players.length, 3);
 });

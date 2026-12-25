@@ -65,12 +65,13 @@ export class Room extends DurableObject {
     ws.addEventListener('message', (e) => {
       const now = Date.now();
       budget = Math.min(60, budget + (now - refilledAt) * 0.04); refilledAt = now;
-      if (--budget < 0 || typeof e.data !== 'string' || e.data.length > 300) return;
+      if (--budget < 0 || typeof e.data !== 'string' || e.data.length > 600) return;
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m && typeof m === 'object') this.handle(pid, ws, m, now);
     });
     const gone = () => { if (this.sockets.get(pid) !== ws) return; this.sockets.delete(pid); this.game?.drop(pid); this.push(); };
     ws.addEventListener('close', gone); ws.addEventListener('error', gone);
+    this.send(pid, { t: 'looks', looks: this.game.looks });
     this.push(); await this.save();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -84,14 +85,18 @@ export class Room extends DurableObject {
       if (!hit) return;
       const { by, to, ...rest } = hit;
       this.send(by, { t: 'hit', ...rest }); this.send(to, { t: 'ouch', ...rest });
-      if (hit.tagged) { this.push(); this.ctx.waitUntil(this.save()); }
+      if (hit.tagged) { this.all({ t: 'feed', from: hit.from, name: hit.name }); this.push(); this.ctx.waitUntil(this.save()); }
       return;
     }
     if (m.t === 'ready') this.game.ready(pid, m.value, now);
-    else if (m.t === 'leave') { this.game.leave(pid); this.sockets.delete(pid); ws.close(1000, 'left'); } else return;
+    else if (m.t === 'team') this.game.setTeam(pid, m.team);
+    else if (m.t === 'look') { if (!this.game.setLook(m.id, m.look)) return; this.all({ t: 'looks', looks: this.game.looks }); }
+    else if (m.t === 'kick') { const out = this.game.kick(pid, m.id, now), s = out && this.sockets.get(out); if (s) { this.sockets.delete(out); s.send('{"t":"refused","why":"kicked"}'); s.close(4000, 'kicked'); } }
+    else if (m.t === 'leave') { this.game.leave(pid, now); this.sockets.delete(pid); ws.close(1000, 'left'); } else return;
     this.push(); this.ctx.waitUntil(this.save());
   }
   send(pid, data) { try { this.sockets.get(pid)?.send(JSON.stringify(data)); } catch {} }
+  all(data) { for (const pid of this.sockets.keys()) this.send(pid, data); }
   push() {
     if (!this.game) return;
     const now = Date.now();

@@ -40,13 +40,27 @@ test('decode maps the crop back to camera pixels and drops weak finds', () => {
   assert.equal(out.length, 1);
   assert.ok(Math.abs(out[0].kp[0].x - 400) < 0.01 && Math.abs(out[0].kp[0].y - 210) < 0.01);
 });
+test('someone who turns away can still be hit', () => {
+  const p = person(); for (let i = 0; i < 5; i++) p.kp[i].s = 0.05;   // no face
+  assert.equal(zoneAt(p, 100, 50), 'head'); assert.equal(zoneAt(p, 100, 115), 'body');
+  p.kp[5].s = p.kp[12].s = 0.1;                                       // and a shoulder and hip unsure
+  assert.equal(zoneAt(p, 100, 115), 'body');
+});
+test('a faint sighting keeps a known person but does not create one at once', () => {
+  const faint = (dx) => ({ ...person(dx), faint: true }), t = new Tracker(), id = t.update([person()], 0, 1000)[0].id;
+  assert.equal(t.update([faint(10)], 60, 1000)[0].id, id);
+  assert.equal(t.update([], 200, 1000)[0].id, id, 'stays put through one missed look');
+  assert.equal(t.update([], 600, 1000).length, 0);
+  const n = new Tracker(); for (let i = 0; i < 4; i++) assert.equal(n.update([faint(i)], i * 60, 1000).length, 0);
+  assert.equal(n.update([faint(5)], 240, 1000).length, 1);
+});
 test('ids stay with a person while they move, and survive a short dropout', () => {
   const t = new Tracker(), id = t.update([person()], 0, 1000)[0].id;
   assert.equal(t.update([person(40)], 60, 1000)[0].id, id);
   t.update([], 120, 1000);
   assert.equal(t.update([person(90)], 700, 1000)[0].id, id);
   const two = t.update([person(500), person(95)], 760, 1000);
-  assert.equal(two[1].id, id); assert.notEqual(two[0].id, id);
+  assert.equal(two.find((p) => p.box.x0 < 300).id, id); assert.notEqual(two.find((p) => p.box.x0 > 300).id, id);
   assert.notEqual(t.update([person(95)], 9000, 1000)[0].id, id);
 });
 test('a person lying sideways is not upright', async () => {
@@ -75,4 +89,19 @@ test('fire rate, magazine and reload', () => {
 test('the round ends once', () => {
   const m = new Match({ seconds: 1 }); let n = 0; m.addEventListener('over', () => n++);
   m.tick(1000); m.tick(1000); assert.equal(n, 1); assert.equal(m.fire(null), false);
+});
+
+test('outfits: same clothes match, different ones do not, and strangers are nobody', async () => {
+  const { lookOf, similarity, pack, unpack, Identifier } = await import('../src/outfit.js');
+  const S = 256, dressed = (top, leg, light = 1) => {
+    const p = person(30, 0.9), px = new Uint8ClampedArray(S * S * 4);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const c = y < p.kp[11].y ? top : leg, k = (y * S + x) * 4; for (let i = 0; i < 3; i++) px[k + i] = c[i] * light; }
+    return lookOf(px, S, p.kp);
+  };
+  const red = dressed([200, 40, 30], [40, 45, 55]), blue = dressed([40, 90, 200], [180, 160, 120]);
+  assert.ok(similarity(red, dressed([200, 40, 30], [40, 45, 55], 0.8)) > 0.75); assert.ok(similarity(red, blue) < 0.4);
+  assert.ok(similarity(red, unpack(pack(red))) > 0.99);
+  const who = new Identifier(), players = [{ id: 1, look: red }, { id: 2, look: blue }];
+  for (let i = 0; i < 5; i++) who.observe([{ id: 7, look: dressed([190, 45, 35], [42, 44, 50], 0.85) }, { id: 8, look: dressed([60, 170, 70], [235, 235, 230]) }], players, i * 50);
+  assert.equal(who.who(7, players).id, 1); assert.equal(who.who(8, players), null);
 });

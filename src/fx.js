@@ -1,5 +1,5 @@
 // 2D layer above the camera: beams, hit markers, and the light shield that wraps a tagged player.
-import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my1h7le4';
+import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my2m27o0';
 
 const ICE = '#8fe9ff', ORANGE = '#ff5a1f', WHITE = '#ffffff';
 const ok = (k) => k.s >= MIN_KP;
@@ -61,6 +61,13 @@ export class Fx {
         const x = view.x((p.box.x0 + p.box.x1) / 2), y = Math.max(74, view.y(p.box.y0) - 12);
         g.font = '700 22px "Barlow Condensed", sans-serif'; const w = g.measureText('Tagged out').width + 20;
         g.fillStyle = ORANGE; g.fillRect(x - w / 2, y - 24, w, 30); g.fillStyle = '#14110f'; g.textAlign = 'center'; g.fillText('Tagged out', x, y - 2);
+      } else {
+        const tag = match?.label?.(p.id);
+        if (tag) {
+          const x = view.x((p.box.x0 + p.box.x1) / 2), y = Math.max(74, view.y(p.box.y0) - 10);
+          g.font = '700 19px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; const w = g.measureText(tag.text).width + 16;
+          g.fillStyle = tag.color; g.fillRect(x - w / 2, y - 20, w, 25); g.fillStyle = '#14110f'; g.fillText(tag.text, x, y - 2);
+        }
       }
     }
     this.items = this.items.filter((i) => now - i.t < i.life);

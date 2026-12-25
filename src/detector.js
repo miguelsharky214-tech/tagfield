@@ -1,6 +1,8 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, Tracker } from './tracks.js?v=my1h7le4';
-import { createModel, SIZE } from './model.js?v=my1h7le4';
+import { decode, decodeFaint, Tracker } from './tracks.js?v=my2m27o0';
+import { createModel, SIZE } from './model.js?v=my2m27o0';
+
+import { lookOf } from './outfit.js?v=my2m27o0';
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.min(a.s, b.s) });
 /** Is this person standing the right way up, with shoulders clearly above hips? */
@@ -15,6 +17,7 @@ export class Detector {
   constructor() {
     this.people = []; this.wide = false; this.at = -Infinity; this.ms = 0; this.running = false;
     this.tracker = new Tracker();
+    this.wantLooks = false; this.onPeople = () => {}; // clothes are only read when a match or a scan needs them
     this.canProbe = false; this.onSideways = () => {}; this.settle(false);
     this.canvas = document.createElement('canvas');
     this.canvas.width = this.canvas.height = SIZE;
@@ -51,7 +54,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my1h7le4', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my2m27o0', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
@@ -82,7 +85,9 @@ export class Detector {
     const size = Math.min(usedWide ? wide : narrow, vw, vh);
     const crop = { x: (vw - size) / 2, y: (vh - size) / 2, size };
     const t0 = performance.now();
-    const found = decode(await this.run(this.#grab(video, size, rotate)), crop);
+    const px = this.#grab(video, size, rotate), keep = this.wantLooks && px.slice(); // the original is handed to the worker
+    const found = decodeFaint(await this.run(px), crop);
+    if (keep) for (const p of found) p.look = lookOf(keep, SIZE, p.kp.map((k) => ({ x: ((k.x - crop.x) / size) * SIZE, y: ((k.y - crop.y) / size) * SIZE, s: k.s })));
     if (!zoomed) await this.#checkTurn(video, size, rotate, found);
     const onCrosshair = found.some(({ box: b }) => b.x0 < vw / 2 && b.x1 > vw / 2 && b.y0 < vh / 2 && b.y1 > vh / 2);
     this.ms = performance.now() - t0;
@@ -91,6 +96,7 @@ export class Detector {
       if (!usedWide) return; // keep the last result until the wide look has had its turn
     }
     this.people = this.tracker.update(found, t0, vw); this.at = t0;
+    this.onPeople(this.people, t0, size);
   }
   start(video, sides) {
     if (this.running) return;
@@ -102,7 +108,7 @@ export class Detector {
     };
     loop();
   }
-  stop() { this.running = false; this.people = []; }
+  stop() { this.running = false; this.people = []; this.wantLooks = false; this.onPeople = () => {}; }
   /** Results older than this no longer match what the player sees. */
   fresh(maxAge = 500) { return performance.now() - this.at < Math.max(maxAge, this.ms * 2.5) ? this.people : []; }
 }

@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my1h7le4">
+<link rel="stylesheet" href="styles.css?v=my2m27o0">
 </head>
 <body data-screen="menu">
 
@@ -42,6 +42,10 @@
   <button class="act" id="fire">Fire</button>
 </section>
 <div id="count" aria-live="assertive"></div>
+<div id="scanner" role="dialog" aria-label="Scan an outfit">
+  <div><b id="scanWho"></b><span id="scanTip"></span><i id="scanBar"><u></u></i></div>
+  <button id="scanStop">Cancel</button>
+</div>
 <div id="hurt"></div>
 <div id="out" role="status" hidden><b>Tagged out</b><span></span></div>
 <div id="loading" role="status" hidden></div>
@@ -73,11 +77,11 @@
       <button role="radio" data-seconds="0" aria-checked="false">No limit</button>
     </div>
     <button id="start"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
-    <button id="friend" class="dark">Play a friend</button>
+    <button id="friend" class="dark">Play with friends</button>
     <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video stays on this phone.</p>
   </div>
   <div class="panel" id="join" hidden>
-    <h2>Play a friend</h2>
+    <h2>Play with friends</h2>
     <label>Your name<input id="name" maxlength="12" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Player"></label>
     <button id="create" class="light">Create a room</button>
     <form id="joinForm"><label>Or enter their code<input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD"></label><button class="dark">Join</button></form>
@@ -87,14 +91,14 @@
   <div class="panel" id="room" hidden>
     <p class="lede">Room code</p>
     <div id="bigCode"></div>
-    <button id="share" class="dark">Send link to a friend</button>
-    <ul id="players"></ul>
+    <button id="share" class="dark">Send link to friends</button>
     <button id="ready" class="light">I’m ready</button>
     <p class="msg" id="roomMsg" role="status"></p>
+    <ul id="players"></ul>
     <button class="link" id="leave">Leave room</button>
   </div>
 </main>
 
-<script type="module" src="src/main.js?v=my1h7le4"></script>
+<script type="module" src="src/main.js?v=my2m27o0"></script>
 </body>
 </html>

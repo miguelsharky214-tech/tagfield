@@ -32,7 +32,8 @@ export async function createModel(onProgress, { needGpu = false } = {}) {
   await tf.ready();
   const artifacts = await fetchModel((f) => onProgress(f * 0.85));
   const model = await loadGraphModel({ load: async () => artifacts });
-  const run = async (data) => {
+  const run = async (pixels) => {
+    const data = new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.length); // canvas pixels arrive clamped, which fromPixels refuses
     const input = tf.tidy(() => tf.expandDims(tf.cast(tf.browser.fromPixels({ data, width: SIZE, height: SIZE }), 'int32'), 0));
     const out = model.execute(input);
     try { return await out.data(); } finally { input.dispose(); out.dispose(); }

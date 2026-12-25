@@ -1,9 +1,11 @@
 // Talks to the room server and quietly reconnects, since phones drop the line whenever the player switches app.
-import { SERVER } from './config.js?v=my1h7le4';
+import { SERVER } from './config.js?v=my2m27o0';
 
 export const WHY = {
   missing: 'No room with that code. Check it, or create a new one.',
-  full: 'That room already has two players.',
+  full: 'That room is full. Ten players is the most.',
+  playing: 'That match has already started. Try again when it ends.',
+  kicked: 'The host removed you from the room.',
   bad: 'Couldn’t join. Reload the page and try again.',
 };
 const token = () => {
@@ -18,7 +20,7 @@ export async function createRoom() {
 }
 
 export class Room extends EventTarget {
-  constructor(code, name) { super(); this.code = code; this.name = name; this.pid = token(); this.closed = false; this.tries = 0; this.state = null; this.#open(); }
+  constructor(code, name) { super(); this.code = code; this.name = name; this.pid = token(); this.closed = false; this.tries = 0; this.state = null; this.looks = {}; this.#open(); }
   #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
   #open() {
     const q = new URLSearchParams({ pid: this.pid, name: this.name });
@@ -32,6 +34,7 @@ export class Room extends EventTarget {
       const m = JSON.parse(e.data);
       if (m.t === 'refused') { this.closed = true; this.#emit('refused', WHY[m.why] || WHY.bad); return; }
       if (m.t === 'state') { this.tries = 0; this.state = m; }
+      if (m.t === 'looks') this.looks = m.looks;
       if (m.t !== 'pong') this.#emit(m.t, m);
     };
     ws.onclose = () => {

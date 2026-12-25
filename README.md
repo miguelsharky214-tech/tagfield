@@ -36,25 +36,32 @@ Run the tests with `npm test`. Run `npm run bump` before pushing, so phones neve
 
 ## Limits today
 
-- Two players at most. With two, anyone the camera sees counts as your opponent, so play where nobody else is around.
+- In a duel, anyone the camera sees counts as your opponent, so play where nobody else is around.
+- In teams, players are told apart by clothes. Similar outfits, coloured light and long distance cause mix-ups.
 - Ids are guesses from position. Someone who leaves view for more than 1.5 seconds comes back with a full shield.
 - Low light, heavy zoom and very distant people make detection weaker.
 - The detector also accepts people on posters and TV screens.
 
-## Playing a friend
+## Playing with friends
 
-Tap **Play a friend**, create a room and send the link or the 4-letter code. First to 5 tags wins. When you are tagged, your screen turns orange and your blaster locks for 3 seconds, then you get a full shield and 1 second of protection.
+Tap **Play with friends**, create a room and send the link or the 4-letter code. When you are tagged, your screen turns orange and your blaster locks for 3 seconds, then you get a full shield and 1 second of protection.
+
+- **Two players:** a duel. First to 5 tags wins.
+- **Three to ten players:** two teams of up to five. Most tags in 5 minutes wins, and hits on teammates don't count.
+
+With three or more, everyone's outfit is scanned in the lobby so the game can tell who was hit. The camera shows a name over each player it recognises, and ignores people who aren't playing. Give people different tops: the lobby warns when two look alike.
 
 | File | Job |
 | --- | --- |
-| `server/room.js` | Match rules: shields, tags, ammo and fire rate. The server decides every hit |
+| `server/room.js` | Match rules: teams, shields, tags, ammo and fire rate. The server decides every hit |
 | `server/worker.js` | Cloudflare Worker with one Durable Object per room code. It never receives video |
+| `src/outfit.js` | Turns clothes into 48 numbers and matches people to players. Only those numbers are shared, and only within the room |
 | `src/net.js`, `src/versus.js` | The phone's side: connection, reconnecting, and the match |
 | `src/config.js` | Address of the live server |
 
 To try it locally, run `npm run server` and `npm start` in two terminals. To deploy, import this repo in Cloudflare (Workers & Pages, Create application) with the default settings; every push to `main` then updates the server. If the game moves to another address, add it to `ALLOWED_ORIGINS` in `wrangler.jsonc`.
 
-**Next, for 3 or 4 players:** the camera sees *a person*, not *which player*. Give each player a coloured band or shirt, compare the colour on the detected torso with the players in the room, and send that player with each shot.
+**Next:** grenades.
 
 ## Third-party parts
 

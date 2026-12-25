@@ -1,13 +1,14 @@
-import { VersusMatch } from './versus.js?v=my1h7le4';
-import { Room, createRoom } from './net.js?v=my1h7le4';
-import { SERVER } from './config.js?v=my1h7le4';
-import { Match } from './match.js?v=my1h7le4';
-import { Detector } from './detector.js?v=my1h7le4';
-import { pickTarget } from './hit.js?v=my1h7le4';
-import { BlasterView } from './blaster.js?v=my1h7le4';
-import { Fx } from './fx.js?v=my1h7le4';
-import { openCamera, closeCamera } from './camera.js?v=my1h7le4';
-import { sfx, unlock, buzz } from './audio.js?v=my1h7le4';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2m27o0';
+import { VersusMatch, TEAMS } from './versus.js?v=my2m27o0';
+import { Room, createRoom } from './net.js?v=my2m27o0';
+import { SERVER } from './config.js?v=my2m27o0';
+import { Match } from './match.js?v=my2m27o0';
+import { Detector, isUpright } from './detector.js?v=my2m27o0';
+import { pickTarget } from './hit.js?v=my2m27o0';
+import { BlasterView } from './blaster.js?v=my2m27o0';
+import { Fx } from './fx.js?v=my2m27o0';
+import { openCamera, closeCamera } from './camera.js?v=my2m27o0';
+import { sfx, unlock, buzz } from './audio.js?v=my2m27o0';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -40,7 +41,7 @@ function camFix() {
   const key = fixKey();
   fixes[key] ??= store.get(key);
   if (fixes[key] !== null) return +fixes[key];
-  return !turn && video.videoHeight > video.videoWidth && matchMedia('(pointer: coarse)').matches ? -90 : 0;
+  return !turn && sw > sh && video.videoHeight > video.videoWidth && matchMedia('(pointer: coarse)').matches ? -90 : 0;
 }
 function rotateCamera(by) { const key = fixKey(); fixes[key] = norm(camFix() + by); store.set(key, fixes[key]); }
 detector.onSideways = (by) => { rotateCamera(by); say('Camera picture straightened'); };
@@ -123,7 +124,7 @@ function wire(m) {
   const on = (t, f) => m.addEventListener(t, (e) => f(e.detail));
   on('fire', () => { gun.fire(); sfx.fire(m.weapon); buzz(m.weapon === 'marksman' ? 45 : 14); drawAmmo(); });
   on('hit', (d) => { fx.marker(d.zone, d.shield === 0); fx.damage(d.damage, d.zone); fx.sparks(); fx.shield(d.id); sfx.hit(d.zone); });
-  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${m.foe.name}` : d.zone === 'head' ? 'Head tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
+  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${d.name}` : d.zone === 'head' ? 'Head tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
   on('reload', ({ ms }) => { gun.reload(ms); sfx.reload(); setAim(false); const r = $('reloading'); r.style.setProperty('--ms', `${ms}ms`); r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); });
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
@@ -207,6 +208,8 @@ function enter(code) {
   on('state', onState);
   on('hit', (d) => match?.confirmed?.(d));
   on('ouch', ouch);
+  on('looks', () => { if (room.state) drawRoom(room.state); });
+  on('feed', (d) => { if (match?.teams && d.from !== match.me.name && d.name !== match.me.name) say(`${d.from} tagged ${d.name}`); });
   on('lost', () => { $('roomMsg').textContent = 'Reconnecting…'; if (match?.versus) say('Reconnecting…'); });
   on('refused', (why) => { room = null; history.replaceState(null, '', location.pathname); if (match) toMenu(); openJoin(); $('joinMsg').textContent = why; });
 }
@@ -220,7 +223,7 @@ $('share').addEventListener('click', async () => {
   } catch (e) { if (e.name !== 'AbortError') $('roomMsg').textContent = `Tell them the code: ${room.code}`; }
 });
 let isReady = false;
-function setReady(on) { isReady = on; $('ready').textContent = on ? 'Waiting for your friend' : 'I’m ready'; $('ready').classList.toggle('waiting', on); }
+function setReady(on) { isReady = on; $('ready').textContent = on ? 'Waiting for the others' : 'I’m ready'; $('ready').classList.toggle('waiting', on); }
 $('ready').addEventListener('click', async () => {
   if (busy || !room) return;
   if (isReady) { setReady(false); room.send('ready', { value: false }); return; }
@@ -234,26 +237,83 @@ $('ready').addEventListener('click', async () => {
   busy = false;
 });
 
+function drawRoom(s) {
+  const many = s.players.length > 2, el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+  const row = (p) => {
+    const li = el('li'), status = !p.connected ? 'Offline' : p.ready ? 'Ready' : 'Not ready';
+    li.append(el('b', p.name + (p.id === s.me?.id ? ' (you)' : '')), el('span', status));
+    if (many && p.id !== s.me?.id && p.connected) { const c = el('button', p.scanned ? 'Rescan' : 'Scan', p.scanned ? 'done' : ''); c.setAttribute('aria-label', `${c.textContent} ${p.name}’s outfit`); c.onclick = () => scanOutfit(p); li.append(c); }
+    else if (many && p.id === s.me?.id && !p.scanned) li.append(el('span', 'Needs a scan'));
+    if (!p.connected && s.host) { const c = el('button', 'Remove'); c.onclick = () => room.send('kick', { id: p.id }); li.append(c); }
+    return li;
+  };
+  const list = [];
+  if (many) TEAMS.forEach((t, i) => {
+    const mine = s.me?.team === i, head = el('li', undefined, i ? 'team blue' : 'team'), team = s.players.filter((p) => p.team === i);
+    head.append(el('b', `${t.name} team${mine ? ' (yours)' : ''}`));
+    if (!mine && team.length < 5) { const c = el('button', `Join ${t.name}`); c.onclick = () => room.send('team', { team: i }); head.append(c); }
+    list.push(head, ...team.map(row));
+  }); else { list.push(...s.players.map(row)); if (s.players.length < 2) list.push(el('li', 'Waiting for friends')); }
+  $('players').replaceChildren(...list);
+  const here = s.players.filter((p) => p.connected), left = here.filter((p) => !p.ready).length;
+  $('roomMsg').textContent = {
+    players: `Send the link or the code. Up to ${s.max} can join.`,
+    teams: 'Both teams need at least one player.',
+    scan: 'Scan everyone’s outfit so the game can tell you apart. One phone can do them all; someone else scans the person holding it.',
+    ready: here.length > 2 ? `Most tags in 5 minutes wins. Waiting for ${left} to be ready.` : `First to ${s.goal} tags wins. Add a third player for teams.`,
+  }[s.need] || '';
+  const twins = many && alike(s.players);
+  if (twins) $('roomMsg').textContent = `${twins[0].name} and ${twins[1].name} look alike to the camera. Have one of them change a jacket or shirt, then rescan.`;
+}
+function alike(players) {
+  const l = players.filter((p) => room?.looks[p.id]).map((p) => [p, unpack(room.looks[p.id])]);
+  for (let i = 0; i < l.length; i++) for (let j = 0; j < i; j++) if (similarity(l[i][1], l[j][1]) > ALIKE) return [l[j][0], l[i][0]];
+  return null;
+}
+
+/* ---------- scanning an outfit ---------- */
+const SCAN_LOOKS = 12;
+async function scanOutfit(p) {
+  if (busy) return;
+  busy = true; const mine = room, looks = [];
+  try {
+    $('roomMsg').textContent = 'Starting camera…'; await openCamera(video);
+    $('roomMsg').textContent = 'Getting ready…'; await load();
+  } catch (e) { $('roomMsg').textContent = e.message; busy = false; return; }
+  busy = false; if (room !== mine || match) return;
+  $('scanWho').textContent = `Point at ${p.name}`; $('scanTip').textContent = 'Ask them to stand 2 to 4 metres away.'; $('scanBar').firstChild.style.width = 0;
+  screen_('scan'); zoom = 1; layout(); fx.clear(); detector.wantLooks = true;
+  detector.onPeople = (people, now, size) => {
+    const { w } = picture(), near = people.filter((q) => q.look && isUpright(q)).sort((a, b) => Math.abs(a.box.x0 + a.box.x1 - w) - Math.abs(b.box.x0 + b.box.x1 - w))[0];
+    if (!near) { $('scanTip').textContent = people.length ? 'Step back until you see their whole body.' : 'Ask them to stand 2 to 4 metres away.'; return; }
+    if (!hasLegs(near.look)) { $('scanTip').textContent = 'Step back until you see their knees.'; return; }
+    if ((near.box.y1 - near.box.y0) / size < 0.35) { $('scanTip').textContent = 'Move closer.'; return; }
+    $('scanTip').textContent = 'Hold still…'; fx.shield(near.id); looks.push(near.look); $('scanBar').firstChild.style.width = `${(looks.length / SCAN_LOOKS) * 100}%`;
+    if (looks.length < SCAN_LOOKS) return;
+    mine.send('look', { id: p.id, look: pack(average(looks)) }); sfx.tagged(); endScan();
+  };
+  detector.start(video, sides);
+}
+function endScan() { detector.stop(); fx.clear(); screen_('menu'); layout(); if (room?.state) drawRoom(room.state); }
+$('scanStop').addEventListener('click', endScan);
+
+const offline = new Set();
 function onState(s) {
   const before = seen; seen = s.phase;
-  $('players').replaceChildren(...[[s.me, ' (you)'], [s.foe, '']].map(([p, tail]) => {
-    const li = document.createElement('li'), b = document.createElement('b'), i = document.createElement('span');
-    b.textContent = p ? p.name + tail : 'Waiting for a friend'; i.textContent = !p ? '' : !p.connected ? 'Offline' : p.ready ? 'Ready' : 'Not ready';
-    li.append(b, i); return li;
-  }));
-  $('roomMsg').textContent = s.foe ? `First to ${s.goal} tags wins.` : 'Send them the link or the code.';
+  drawRoom(s);
+  if (s.phase === 'countdown' && document.body.dataset.screen === 'scan') endScan();
   if (s.phase === 'countdown' && before !== 'countdown') startVersus(s);
   else if (s.phase === 'live' && !match?.versus) { room.leave(); room = null; toMenu(); openJoin(); $('joinMsg').textContent = 'The page reloaded in the middle of a match. Join a new room to play again.'; return; }
   if (!match?.versus) return;
   match.apply(s);
   if (s.phase === 'live' && before === 'countdown') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); if (document.body.dataset.screen === 'count') screen_('play'); }
   if (s.phase === 'over' && before !== 'over') endVersus(s);
-  if (s.phase === 'over' && s.foe?.ready) say('');
-  if (s.phase === 'lobby') { const gone = !s.foe; backToRoom(); if (gone) $('roomMsg').textContent = 'Your friend left the match.'; }
-  if (s.foe && !s.foe.connected && s.phase === 'live') say(`${s.foe.name} lost connection`);
+  if (s.phase === 'lobby') { const teams = match.teams; backToRoom(); $('roomMsg').textContent = teams ? 'The other team left, so the match ended.' : 'Your friend left the match.'; }
+  for (const p of s.players) if (p.connected) offline.delete(p.id); else if (!offline.has(p.id) && s.phase === 'live') { offline.add(p.id); say(`${p.name} lost connection`); }
 }
 async function startVersus(s) {
   setReady(false); setStage(new VersusMatch({ room, weapon: chosen })); match.apply(s); $('out').hidden = true;
+  detector.wantLooks = match.teams; detector.onPeople = (people, now) => match?.observe?.(people, now);
   detector.start(video, sides); stayAwake();
   const mine = match, begins = performance.now() + s.startsIn;
   $('turnHint').hidden = !turn;
@@ -270,23 +330,27 @@ function ouch(d) {
   if (d.tagged) { sfx.out(); buzz([80, 60, 160]); setAim(false); firing = false; $('fire').classList.remove('on'); } else { sfx.ouch(); buzz(40); }
 }
 function drawVersus() {
-  $('clock').textContent = `${match.me.tags} – ${match.foe.tags}`;
-  $('score').textContent = `You vs ${match.foe.name}`;
+  if (match.teams) {
+    $('clock').textContent = mmss(match.endsAt ? Math.max(0, match.endsAt - performance.now()) : 300000);
+    $('score').textContent = `Us ${match.scores[match.me.team]} – ${match.scores[1 - match.me.team]} Them`;
+  } else { $('clock').textContent = `${match.me.tags} – ${match.foe.tags}`; $('score').textContent = `You vs ${match.foe.name}`; }
   $('mine').firstChild.style.width = `${match.me.shield}%`; $('mine').classList.toggle('low', match.me.shield <= 35);
   const out = match.live && match.out, box = $('out');
   if (box.hidden === out) { box.hidden = !out; if (!out) sfx.go(); }
   if (out) box.lastChild.textContent = `Back in ${Math.ceil((match.outUntil - performance.now()) / 1000)}`;
 }
-const versusRows = () => [['You', match.me.tags], [match.foe.name, match.foe.tags], ['Head tags', match.stats.headTags], ['Accuracy', match.stats.shots ? `${Math.round((match.stats.hits / match.stats.shots) * 100)}%` : '0%']];
+const versusRows = () => match.teams ? [['Us', match.scores[match.me.team]], ['Them', match.scores[1 - match.me.team]], ['Your tags', match.me.tags], ['Times out', match.me.outs]] : [['You', match.me.tags], [match.foe.name, match.foe.tags], ['Head tags', match.stats.headTags], ['Accuracy', match.stats.shots ? `${Math.round((match.stats.hits / match.stats.shots) * 100)}%` : '0%']];
 function endVersus(s) {
   match.over = true; $('out').hidden = true; setAim(false);
   if (s.won) sfx.tagged(); else sfx.over();
-  showSheet(s.won ? 'You win' : `${s.foe?.name ?? 'They'} won`, versusRows(), 'Rematch', () => { backToRoom(); $('ready').click(); });
+  const teams = s.mode === 'teams', best = [...s.players].sort((a, b) => b.tags - a.tags)[0];
+  const title = !teams ? (s.won ? 'You win' : `${s.foe?.name ?? 'They'} won`) : s.won === null ? 'Draw' : `${TEAMS[s.won ? s.me.team : 1 - s.me.team].name} wins`;
+  showSheet(title, teams && best?.tags ? [...versusRows(), [`Top: ${best.name}`, best.tags]] : versusRows(), 'Rematch', () => { backToRoom(); $('ready').click(); });
 }
 // Back to the lobby with the room and the camera still open.
 function backToRoom() {
   match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('count').textContent = '';
-  gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false);
+  gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false); if (room?.state) drawRoom(room.state);
 }
 if (hashCode()) openJoin();
 
@@ -327,9 +391,10 @@ function frame(now) {
     if (!match.versus) match.tick(dt * 1000);
     if (firing && match.spec.auto) shoot();
   }
+  if (mode === 'scan') { placeVideo(); fx.draw(detector.fresh(), view(), null); }
   if (mode === 'sheet' && match) placeVideo(); // so rotating the camera shows at once
   if (match?.versus) match.tick(dt * 1000); // a match against a friend doesn't wait for anyone
-  if (mode !== 'sheet') gun.render(dt);
+  if (mode !== 'sheet' && mode !== 'scan') gun.render(dt);
   if (!match) return;
   const want = aiming ? match.spec.zoom : 1;
   zoom += (want - zoom) * Math.min(1, dt * 14); if (Math.abs(want - zoom) < 0.005) zoom = want;
@@ -342,7 +407,8 @@ function frame(now) {
     $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);
     $('score').textContent = `${match.stats.score} pts`;
   }
-  const t = aimedAt(), live = !!t && !match.isOut(t.id);
+  const t = aimedAt(), friendly = !!t && match.teams && !match.isFoe(t.id), live = !!t && !friendly && !match.isOut(t.id);
+  $('cross').classList.toggle('mate', friendly && !!match.whoIs(t.id));
   $('cross').classList.toggle('live', live); $('lock').classList.toggle('show', live && match.shieldOf(t.id) < 100);
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;
   fx.draw(detector.fresh(), view(), match);
@@ -354,7 +420,7 @@ function placeVideo() {
 }
 function layout() {
   const W = document.body.clientWidth, H = document.body.clientHeight, stage = $('stage');
-  turn = document.body.dataset.screen !== 'menu' && upright() ? side : 0;
+  turn = !['menu', 'scan'].includes(document.body.dataset.screen) && upright() ? side : 0;
   [sw, sh] = turn ? [H, W] : [W, H];
   stage.style.width = `${sw}px`; stage.style.height = `${sh}px`;
   stage.style.setProperty('--turn', `${turn}deg`); stage.dataset.turn = turn; $('flip').hidden = !turn;
