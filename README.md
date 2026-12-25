@@ -47,7 +47,7 @@ Run the tests with `npm test`. Run `npm run bump` before pushing, so phones neve
 ## Limits today
 
 - In a duel, anyone the camera sees counts as your opponent, so play where nobody else is around.
-- In teams, players are told apart by clothes. Similar outfits, coloured light and long distance cause mix-ups.
+- In teams, players are told apart by clothes. Similar outfits, coloured light and long distance cause mix-ups, and a passer-by in similar clothes can be taken for a player.
 - Ids are guesses from position. Someone who leaves view for more than 1.5 seconds comes back with a full shield.
 - Low light, heavy zoom and very distant people make detection weaker.
 - The detector also accepts people on posters and TV screens.
@@ -59,7 +59,7 @@ Tap **Play with friends**, create a room and send the link or the 4-letter code.
 - **Two players:** a duel. First to 5 tags wins.
 - **Three to ten players:** two teams of up to five. Most tags in 5 minutes wins, and hits on teammates don't count.
 
-With three or more, everyone's outfit is scanned in the lobby so the game can tell who was hit. The camera shows a name over each player it recognises, and ignores people who aren't playing. Give people different tops: the lobby warns when two look alike.
+With three or more, everyone's outfit is scanned in the lobby so the game can tell who was hit. The camera shows a name over each player it recognises. Phones see colours differently, so each one works out its own correction during play. The list of enemies at the top left comes from the server, so it is the same for everyone and shows who is out even when the camera can't tell. Give people different tops: the lobby warns when two look alike.
 
 | File | Job |
 | --- | --- |

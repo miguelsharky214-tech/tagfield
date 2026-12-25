@@ -162,3 +162,8 @@ h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14
   #sheet h2{font-size:44px;margin-bottom:8px}#sheet #stats{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px 14px;margin-bottom:12px}#sheet dd{font-size:32px}#sheet dt{font-size:16px}
   #sheet .row button{min-height:48px}#clip{min-height:46px;margin-top:8px}#clipMsg{margin-top:8px}#spin,#flip{margin-top:2px}#sheet .powered{margin-top:0}
 }
+
+/* Who is still in, the same on every phone */
+#enemies{display:none;position:absolute;left:var(--l);top:calc(var(--t) + 56px);margin:0;padding:0;list-style:none;gap:4px;flex-wrap:wrap;max-width:42%}.versus #enemies{display:flex}
+#enemies li{background:#14110fb3;padding:3px 8px 4px;font-size:16px;font-weight:700;line-height:1.1;text-shadow:none;border-left:4px solid var(--c)}
+#enemies li.out{background:var(--hot);color:var(--ink);border-color:var(--ink)}#enemies li.off{opacity:.55}

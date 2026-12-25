@@ -4,6 +4,7 @@
 import { WEAPONS, ZONE, RESPAWN_MS, GEAR, FUSE_MS, THROW_GAP_MS } from '../src/match.js';
 
 export const GOAL = 5, MAX_PLAYERS = 10, TEAM_MAX = 5, MATCH_MS = 5 * 60_000, COUNTDOWN_MS = 5000, LOOK_SIZE = 48;
+export const HOLD_MS = 45_000; // how long the lobby waits for a phone that went to sleep or lost signal
 const PROTECT_MS = 1000;  // after coming back, so nobody is tagged before they can move
 const EARLY_MS = 300;     // how much network jitter to forgive on reloads and fire rate
 
@@ -34,7 +35,7 @@ export class RoomGame {
 
   join(pid, name) {
     const known = this.#get(pid);
-    if (known) { known.connected = true; known.name = cleanName(name); return null; }
+    if (known) { known.connected = true; known.goneAt = 0; known.name = cleanName(name); return null; }
     if (!this.waiting) return 'playing';
     if (this.players.length >= MAX_PLAYERS) {
       const gone = this.players.find((p) => !p.connected); // someone who left without saying so gives up the place
@@ -44,7 +45,7 @@ export class RoomGame {
     this.players.push({ pid, id: this.nextId++, name: cleanName(name), team: this.#smallerTeam(), tags: 0, outs: 0, look: null, ready: false, connected: true, ...this.#body() });
     return null;
   }
-  drop(pid) { const p = this.#get(pid); if (p) { p.connected = false; if (this.waiting) p.ready = false; } }
+  drop(pid, now = 0) { const p = this.#get(pid); if (p) { p.connected = false; p.goneAt = now; } }
   leave(pid, now = 0) {
     const gone = this.#get(pid); if (!gone) return;
     if (!this.waiting) this.left[gone.team] += gone.tags; // tags still count for the team
@@ -65,6 +66,7 @@ export class RoomGame {
   /** What the lobby is still waiting for, or null when everything is set. */
   get need() {
     const h = this.here;
+    if (this.players.some((p) => !p.connected && p.goneAt)) return 'offline';
     if (h.length < 2) return 'players';
     if (h.length > 2) {
       if (!h.some((p) => p.team === 0) || !h.some((p) => p.team === 1)) return 'teams';
@@ -84,6 +86,10 @@ export class RoomGame {
   /** Moves time forward. Returns true when something the phones should know about changed. */
   tick(now) {
     let changed = false;
+    if (this.waiting) {
+      for (const p of this.players) if (!p.connected && p.goneAt && now >= p.goneAt + HOLD_MS) { p.goneAt = 0; p.ready = false; changed = true; }
+      if (changed) this.#maybeStart(now);
+    }
     if (this.phase === 'countdown' && now >= this.liveAt) { this.phase = 'live'; changed = true; }
     if (this.phase === 'live' && this.endsAt && now >= this.endsAt) {
       const a = this.score(0), b = this.score(1);
@@ -97,6 +103,7 @@ export class RoomGame {
   /** When tick() next has something to do, or null. */
   get nextAt() {
     const t = this.players.map((p) => p.outUntil).filter(Boolean);
+    if (this.waiting) for (const p of this.players) if (!p.connected && p.goneAt) t.push(p.goneAt + HOLD_MS);
     if (this.phase === 'countdown') t.push(this.liveAt);
     if (this.phase === 'live' && this.endsAt) t.push(this.endsAt);
     return t.length ? Math.min(...t) : null;

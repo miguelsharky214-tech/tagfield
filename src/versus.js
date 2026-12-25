@@ -1,6 +1,6 @@
 // A match with friends. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my2oc8ox';
-import { Identifier, unpack } from './outfit.js?v=my2oc8ox';
+import { Match } from './match.js?v=my2plvg3';
+import { Identifier, unpack } from './outfit.js?v=my2plvg3';
 
 export const TEAMS = [{ name: 'Orange', color: '#ff7a3d' }, { name: 'Blue', color: '#5cb3ff' }];
 
@@ -17,6 +17,8 @@ export class VersusMatch extends Match {
     this.live = state.phase === 'live'; this.teams = state.mode === 'teams';
     if (state.me) this.me = state.me;
     if (state.foe) this.foe = state.foe;
+    const now = performance.now();
+    for (const p of [...state.players, state.foe]) if (p) p.backAt = p.outMs ? now + p.outMs : 0;
     this.players = state.players; this.scores = state.scores;
     this.outUntil = this.live && state.me?.outMs ? performance.now() + state.me.outMs : 0;
     this.endsAt = state.endsIn ? performance.now() + state.endsIn : 0;
@@ -28,13 +30,15 @@ export class VersusMatch extends Match {
   /** Which player is this tracked person? In a duel, it can only be the other one. */
   whoIs(trackId) {
     if (!this.teams) return this.foe;
-    const m = this.eyes.who(trackId, this.others);
+    const m = this.eyes.who(trackId);
     return m && (this.players.find((p) => p.id === m.id) ?? null);
   }
   isFoe(trackId) { const p = this.whoIs(trackId); return !!p && (!this.teams || p.team !== this.me.team); }
   label(trackId) { const p = this.teams && this.whoIs(trackId); return p ? { text: p.name, color: TEAMS[p.team].color } : null; }
   shieldOf(trackId) { return this.whoIs(trackId)?.shield ?? 100; }
-  isOut(trackId) { return (this.whoIs(trackId)?.outMs ?? 0) > 0; }
+  isOut(trackId) { return performance.now() < (this.whoIs(trackId)?.backAt ?? 0); }
+  /** Everyone on the other side, whether or not the camera can see or recognise them. */
+  get enemies() { return this.players.filter((p) => p.id !== this.me.id && (!this.teams || p.team !== this.me.team)); }
 
   fire(target) {
     if (!this.live || this.out || !super.fire(target)) return false;

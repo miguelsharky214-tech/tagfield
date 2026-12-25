@@ -4,6 +4,7 @@ import { RoomGame } from './room.js';
 
 const LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels: no accidental words
 const CODE = /^[B-DF-HJ-NP-TV-XZ]{4}$/;
+const OLDEST_PAGE = 4; // pages from before this can't play along; raise it when messages change
 const IDLE_MS = 30 * 60_000;
 const allowed = (origin, env) => (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).includes(origin);
 
@@ -54,6 +55,7 @@ export class Room extends DurableObject {
     ws.accept();
     const refuse = (why) => { ws.send(JSON.stringify({ t: 'refused', why })); ws.close(4000, why); return new Response(null, { status: 101, webSocket: client }); };
     if (!/^[\w-]{16,64}$/.test(pid)) return refuse('bad');
+    if (!(+url.searchParams.get('v') >= OLDEST_PAGE)) return refuse('bad'); // its message asks for a reload
     if (!this.game) return refuse('missing');
     const problem = this.game.join(pid, url.searchParams.get('name'));
     if (problem) return refuse(problem);
@@ -69,7 +71,7 @@ export class Room extends DurableObject {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m && typeof m === 'object') this.handle(pid, ws, m, now);
     });
-    const gone = () => { if (this.sockets.get(pid) !== ws) return; this.sockets.delete(pid); this.game?.drop(pid); this.push(); };
+    const gone = () => { if (this.sockets.get(pid) !== ws) return; this.sockets.delete(pid); this.game?.drop(pid, Date.now()); this.push(); };
     ws.addEventListener('close', gone); ws.addEventListener('error', gone);
     this.send(pid, { t: 'looks', looks: this.game.looks });
     this.push(); await this.save();

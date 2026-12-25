@@ -1,9 +1,9 @@
 // Finds people in the camera image. Everything runs on the phone; no frame is uploaded.
-import { decode, decodeFaint, Tracker } from './tracks.js?v=my2oc8ox';
-import { createModel, SIZE } from './model.js?v=my2oc8ox';
+import { decode, decodeFaint, Tracker } from './tracks.js?v=my2plvg3';
+import { createModel, SIZE } from './model.js?v=my2plvg3';
 
-import { outline, shift } from './pan.js?v=my2oc8ox';
-import { lookOf } from './outfit.js?v=my2oc8ox';
+import { outline, shift } from './pan.js?v=my2plvg3';
+import { looksOf, PLAIN } from './outfit.js?v=my2plvg3';
 
 const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, s: Math.min(a.s, b.s) });
 /** Is this person standing the right way up, with shoulders clearly above hips? */
@@ -55,7 +55,7 @@ export class Detector {
   }
   #startWorker(onProgress) {
     return new Promise((resolve, reject) => {
-      const worker = new Worker(new URL('./detector.worker.js?v=my2oc8ox', import.meta.url), { type: 'module' });
+      const worker = new Worker(new URL('./detector.worker.js?v=my2plvg3', import.meta.url), { type: 'module' });
       let waiting = null, id = 0;
       const fail = (message) => { clearTimeout(timer); worker.terminate(); reject(new Error(message)); };
       const timer = setTimeout(() => fail('took too long to load'), LOAD_TIMEOUT);
@@ -93,7 +93,7 @@ export class Detector {
       this.last = { now, size, rotate };
     } else this.last = null;
     const found = decodeFaint(await this.run(px), crop);
-    if (keep) for (const p of found) p.look = lookOf(keep, SIZE, p.kp.map((k) => ({ x: ((k.x - crop.x) / size) * SIZE, y: ((k.y - crop.y) / size) * SIZE, s: k.s })));
+    if (keep) for (const p of found) { p.looks = looksOf(keep, SIZE, p.kp.map((k) => ({ x: ((k.x - crop.x) / size) * SIZE, y: ((k.y - crop.y) / size) * SIZE, s: k.s }))); p.look = p.looks?.[PLAIN]; }
     if (!zoomed) await this.#checkTurn(video, size, rotate, found);
     const onCrosshair = found.some(({ box: b }) => b.x0 < vw / 2 && b.x1 > vw / 2 && b.y0 < vh / 2 && b.y1 > vh / 2);
     this.ms = performance.now() - t0;

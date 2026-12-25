@@ -1,15 +1,15 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2oc8ox';
-import { VersusMatch, TEAMS } from './versus.js?v=my2oc8ox';
-import { Room, createRoom } from './net.js?v=my2oc8ox';
-import { SERVER } from './config.js?v=my2oc8ox';
-import { Match } from './match.js?v=my2oc8ox';
-import { Detector, isUpright } from './detector.js?v=my2oc8ox';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2oc8ox';
-import { BlasterView } from './blaster.js?v=my2oc8ox';
-import { Fx } from './fx.js?v=my2oc8ox';
-import { openCamera, closeCamera } from './camera.js?v=my2oc8ox';
-import { Recorder } from './recorder.js?v=my2oc8ox';
-import { sfx, unlock, buzz, listen } from './audio.js?v=my2oc8ox';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2plvg3';
+import { VersusMatch, TEAMS } from './versus.js?v=my2plvg3';
+import { Room, createRoom } from './net.js?v=my2plvg3';
+import { SERVER } from './config.js?v=my2plvg3';
+import { Match } from './match.js?v=my2plvg3';
+import { Detector, isUpright } from './detector.js?v=my2plvg3';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2plvg3';
+import { BlasterView } from './blaster.js?v=my2plvg3';
+import { Fx } from './fx.js?v=my2plvg3';
+import { openCamera, closeCamera } from './camera.js?v=my2plvg3';
+import { Recorder } from './recorder.js?v=my2plvg3';
+import { sfx, unlock, buzz, listen } from './audio.js?v=my2plvg3';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -203,7 +203,7 @@ $('quit').addEventListener('click', toMenu);
 $('pause').addEventListener('click', pause);
 $('spin').addEventListener('click', () => { rotateCamera(90); detector.settle(); });
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else if (room) { room.wake(); stayAwake(); } });
 
 /* ---------- highlight clips ---------- */
 let rec = null, clip = null, canRecord = false, wantClips = store.get('tagfield.clips') !== 'off';
@@ -267,6 +267,7 @@ function paintClip(g, W, H) {
 
 /* ---------- playing a friend ---------- */
 let room = null, seen = null;
+const BUILD = new URL(import.meta.url).searchParams.get('v') || '';
 const panel = (id) => { for (const p of ['home', 'join', 'room']) $(p).hidden = p !== id; };
 const hashCode = () => (location.hash.slice(1).toUpperCase().match(/^[A-Z]{4}$/) || [''])[0];
 function openJoin() {
@@ -292,7 +293,7 @@ function enter(code) {
   room?.leave(); room = new Room(code, name); seen = null;
   const mine = room, on = (t, f) => mine.addEventListener(t, (e) => { if (room === mine) f(e.detail); });
   $('bigCode').textContent = code; $('players').replaceChildren(); $('roomMsg').textContent = 'Connecting…'; setReady(false); panel('room');
-  history.replaceState(null, '', `#${code}`);
+  history.replaceState(null, '', `#${code}`); stayAwake(); // a sleeping phone drops out of the room
   on('state', onState);
   on('hit', (d) => match?.confirmed?.(d));
   on('ouch', ouch);
@@ -306,7 +307,7 @@ function enter(code) {
 function leaveRoom() { if (!room) return; room.leave(); room = null; seen = null; history.replaceState(null, '', location.pathname); panel('home'); }
 $('leave').addEventListener('click', () => { leaveRoom(); closeCamera(video); });
 $('share').addEventListener('click', async () => {
-  const url = `${location.origin}${location.pathname}#${room.code}`;
+  const url = `${location.origin}${location.pathname}?v=${BUILD}#${room.code}`; // the version keeps friends off an old saved copy
   try {
     if (navigator.share) await navigator.share({ title: 'Tagfield', text: `Join my Tagfield room: ${room.code}`, url });
     else { await navigator.clipboard.writeText(url); $('roomMsg').textContent = 'Link copied.'; }
@@ -347,6 +348,7 @@ function drawRoom(s) {
   $('players').replaceChildren(...list);
   const here = s.players.filter((p) => p.connected), left = here.filter((p) => !p.ready).length;
   $('roomMsg').textContent = {
+    offline: `Waiting for ${s.players.filter((p) => !p.connected).map((p) => p.name).join(', ')} to come back. Ask them to open the page again.`,
     players: `Send the link or the code. Up to ${s.max} can join.`,
     teams: 'Both teams need at least one player.',
     scan: 'Scan everyone’s outfit so the game can tell you apart. One phone can do them all; someone else scans the person holding it.',
@@ -390,16 +392,27 @@ $('scanStop').addEventListener('click', endScan);
 const offline = new Set();
 function onState(s) {
   const before = seen; seen = s.phase;
+  if (s.me && s.me.ready !== isReady && !busy) { if (s.me.ready && !video.srcObject) room.send('ready', { value: false }); else setReady(s.me.ready); }
   drawRoom(s);
   if (s.phase === 'countdown' && document.body.dataset.screen === 'scan') endScan();
   if (s.phase === 'countdown' && before !== 'countdown') startVersus(s);
-  else if (s.phase === 'live' && !match?.versus) { room.leave(); room = null; toMenu(); openJoin(); $('joinMsg').textContent = 'The page reloaded in the middle of a match. Join a new room to play again.'; return; }
+  else if (s.phase === 'live' && !match?.versus) { if (video.srcObject && loaded) startVersus(s); else { offerWayIn(s); return; } }
   if (!match?.versus) return;
   match.apply(s);
-  if (s.phase === 'live' && before === 'countdown') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); if (document.body.dataset.screen === 'count') screen_('play'); startClip(); }
+  if (s.phase === 'live' && document.body.dataset.screen === 'count') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); screen_('play'); startClip(); }
   if (s.phase === 'over' && before !== 'over') endVersus(s);
   if (s.phase === 'lobby') { const teams = match.teams; backToRoom(); $('roomMsg').textContent = teams ? 'The other team left, so the match ended.' : 'Your friend left the match.'; }
   for (const p of s.players) if (p.connected) offline.delete(p.id); else if (!offline.has(p.id) && s.phase === 'live') { offline.add(p.id); say(`${p.name} lost connection`); }
+}
+// The page was reloaded, or the phone slept, while the match went on. The camera needs a tap to start again.
+function offerWayIn(s) {
+  if (document.body.dataset.screen === 'sheet') return;
+  showSheet('Match is on', [], 'Join in', async () => {
+    if (busy) return; busy = true; unlock(); $('primary').textContent = 'Starting camera';
+    try { await openCamera(video); await load(); if (room?.state?.phase === 'live') { screen_('menu'); onState(room.state); } else toMenu(); }
+    catch (e) { $('sheetTitle').textContent = e.message; $('primary').textContent = 'Try again'; }
+    busy = false;
+  });
 }
 async function startVersus(s) {
   setReady(false); setStage(new VersusMatch({ room, weapon: chosen })); match.apply(s); $('out').hidden = true;
@@ -419,7 +432,17 @@ function ouch(d) {
   const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on');
   if (d.tagged) { sfx.out(); buzz([80, 60, 160]); setAim(false); firing = false; $('fire').classList.remove('on'); } else { sfx.ouch(); buzz(40); }
 }
+function drawEnemies() {
+  const now = performance.now(), list = match.enemies, box = $('enemies');
+  while (box.children.length > list.length) box.lastChild.remove(); while (box.children.length < list.length) box.append(document.createElement('li'));
+  list.forEach((p, i) => {
+    const li = box.children[i], out = now < p.backAt, text = !p.connected ? `${p.name}: offline` : out ? `${p.name}: out ${Math.ceil((p.backAt - now) / 1000)}` : p.name;
+    if (li.textContent === text) return;
+    li.textContent = text; li.className = out ? 'out' : p.connected ? '' : 'off'; li.style.setProperty('--c', match.teams ? TEAMS[p.team].color : '#ff7a3d');
+  });
+}
 function drawVersus() {
+  drawEnemies();
   if (match.teams) {
     $('clock').textContent = mmss(match.endsAt ? Math.max(0, match.endsAt - performance.now()) : 300000);
     $('score').textContent = `Us ${match.scores[match.me.team]} – ${match.scores[1 - match.me.team]} Them`;

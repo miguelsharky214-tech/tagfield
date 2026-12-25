@@ -92,7 +92,7 @@ test('the round ends once', () => {
 });
 
 test('outfits: same clothes match, different ones do not, and strangers are nobody', async () => {
-  const { lookOf, similarity, pack, unpack, Identifier } = await import('../src/outfit.js');
+  const { lookOf, similarity, pack, unpack, Identifier, CORRECTIONS } = await import('../src/outfit.js');
   const S = 256, dressed = (top, leg, light = 1) => {
     const p = person(30, 0.9), px = new Uint8ClampedArray(S * S * 4);
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const c = y < p.kp[11].y ? top : leg, k = (y * S + x) * 4; for (let i = 0; i < 3; i++) px[k + i] = c[i] * light; }
@@ -101,9 +101,11 @@ test('outfits: same clothes match, different ones do not, and strangers are nobo
   const red = dressed([200, 40, 30], [40, 45, 55]), blue = dressed([40, 90, 200], [180, 160, 120]);
   assert.ok(similarity(red, dressed([200, 40, 30], [40, 45, 55], 0.8)) > 0.75); assert.ok(similarity(red, blue) < 0.4);
   assert.ok(similarity(red, unpack(pack(red))) > 0.99);
-  const who = new Identifier(), players = [{ id: 1, look: red }, { id: 2, look: blue }];
-  for (let i = 0; i < 5; i++) who.observe([{ id: 7, look: dressed([190, 45, 35], [42, 44, 50], 0.85) }, { id: 8, look: dressed([60, 170, 70], [235, 235, 230]) }], players, i * 50);
-  assert.equal(who.who(7, players).id, 1); assert.equal(who.who(8, players), null);
+  const who = new Identifier(), players = [{ id: 1, look: red }, { id: 2, look: blue }], all = (l) => CORRECTIONS.map(() => l);
+  for (let i = 0; i < 5; i++) who.observe([{ id: 7, looks: all(dressed([190, 45, 35], [42, 44, 50], 0.85)) }, { id: 8, looks: all(dressed([60, 170, 70], [235, 235, 230])) }], players, i * 50);
+  assert.equal(who.who(7).id, 1); assert.equal(who.who(8), null);
+  for (let i = 5; i < 9; i++) who.observe([{ id: 7, looks: all(red) }, { id: 9, looks: all(red) }], players, i * 50);
+  assert.notEqual(who.who(7)?.id, who.who(9)?.id, 'one name is never used twice at once');
 });
 
 test('a grenade takes 70 from everyone near it, and two are enough for a tag', () => {

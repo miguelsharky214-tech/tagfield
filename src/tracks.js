@@ -1,5 +1,5 @@
 // Gives each detected person a stable id from frame to frame, so damage adds up on the same player.
-import { MIN_KP } from './hit.js?v=my2oc8ox';
+import { MIN_KP } from './hit.js?v=my2plvg3';
 
 const area = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
 export function iou(a, b) {
@@ -55,6 +55,6 @@ export class Tracker {
       p.id = this.nextId++;
       this.tracks.push({ id: p.id, box: p.box, seenAt: now, person: p, looks: 1, real: !p.faint });
     }
-    return this.tracks.filter((t) => t.real && now - t.seenAt <= this.coastMs).map((t) => (t.seenAt === now ? t.person : { ...t.person, look: null, coasting: true }));
+    return this.tracks.filter((t) => t.real && now - t.seenAt <= this.coastMs).map((t) => (t.seenAt === now ? t.person : { ...t.person, look: null, looks: null, coasting: true }));
   }
 }

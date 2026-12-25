@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RoomGame, COUNTDOWN_MS, GOAL, MATCH_MS, MAX_PLAYERS } from '../server/room.js';
+import { RoomGame, COUNTDOWN_MS, GOAL, MATCH_MS, MAX_PLAYERS, HOLD_MS } from '../server/room.js';
 
 function live() {
   const g = new RoomGame(); g.join('a', 'Ana'); g.join('b', 'Ben');
@@ -99,8 +99,16 @@ test('only the host can remove a player, and an unready one leaving can start th
   for (const p of ['p0', 'p1', 'p2']) g.ready(p, true, 0); assert.equal(g.phase, 'lobby');
   assert.equal(g.kick('p0', g.players[3].id, 0), 'p3'); assert.equal(g.phase, 'countdown');
 });
-test('someone offline does not hold up the lobby and is not in the match', () => {
-  const g = crowd(4); g.drop('p3'); for (const p of ['p0', 'p1', 'p2']) g.ready(p, true, 0); assert.equal(g.phase, 'countdown'); assert.equal(g.players.length, 3);
+test('the lobby waits a while for a phone that dropped, then carries on without it', () => {
+  const g = crowd(4); for (const p of ['p0', 'p1', 'p3']) g.ready(p, true, 1000); g.drop('p3', 2000); g.ready('p2', true, 3000);
+  assert.equal(g.phase, 'lobby'); assert.equal(g.need, 'offline'); assert.equal(g.nextAt, 2000 + HOLD_MS);
+  const back = new RoomGame(JSON.parse(JSON.stringify(g))); back.players.forEach((p) => { p.connected = p.pid !== 'p3'; }); assert.notEqual(back.need, 'offline');
+  assert.equal(g.join('p3', 'P3'), null); g.ready('p3', true, 9000); assert.equal(g.phase, 'countdown'); assert.equal(g.players.length, 4);
+  const h = crowd(4); for (const p of ['p0', 'p1', 'p2']) h.ready(p, true, 0); h.drop('p3', 1000); h.tick(1000 + HOLD_MS); assert.equal(h.phase, 'countdown'); assert.equal(h.players.length, 3);
+});
+test('everyone is told the same about who is out', () => {
+  const g = teams(6); tagP(g, 'p0', 'p1', 6000); const seen = g.players.map((p) => JSON.stringify(g.view(p.pid, 7000).players.map((q) => [q.name, q.outMs])));
+  assert.equal(new Set(seen).size, 1); assert.ok(seen[0].includes('["P1",24')); 
 });
 
 test('grenades hurt only enemies near them, once per throw, after the fuse', () => {
