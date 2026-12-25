@@ -1,15 +1,15 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2plvg3';
-import { VersusMatch, TEAMS } from './versus.js?v=my2plvg3';
-import { Room, createRoom } from './net.js?v=my2plvg3';
-import { SERVER } from './config.js?v=my2plvg3';
-import { Match } from './match.js?v=my2plvg3';
-import { Detector, isUpright } from './detector.js?v=my2plvg3';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2plvg3';
-import { BlasterView } from './blaster.js?v=my2plvg3';
-import { Fx } from './fx.js?v=my2plvg3';
-import { openCamera, closeCamera } from './camera.js?v=my2plvg3';
-import { Recorder } from './recorder.js?v=my2plvg3';
-import { sfx, unlock, buzz, listen } from './audio.js?v=my2plvg3';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2r1aai';
+import { VersusMatch, TEAMS } from './versus.js?v=my2r1aai';
+import { Room, createRoom } from './net.js?v=my2r1aai';
+import { SERVER } from './config.js?v=my2r1aai';
+import { Match } from './match.js?v=my2r1aai';
+import { Detector, isUpright } from './detector.js?v=my2r1aai';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2r1aai';
+import { BlasterView } from './blaster.js?v=my2r1aai';
+import { Fx } from './fx.js?v=my2r1aai';
+import { openCamera, closeCamera } from './camera.js?v=my2r1aai';
+import { Recorder } from './recorder.js?v=my2r1aai';
+import { sfx, unlock, buzz, listen } from './audio.js?v=my2r1aai';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -250,6 +250,7 @@ function paintClip(g, W, H) {
   const scoped = hud.classList.contains('scoped');
   if (scoped) {
     const r = Math.min(sw, sh) * 0.47 * k; g.fillStyle = '#070707'; g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H / 2, r, 0, 7, true); g.fill();
+    g.strokeStyle = '#ff6a1f'; g.lineWidth = 4; g.beginPath(); g.arc(W / 2, H / 2, r * 0.94, 0, 7); g.stroke();
     g.strokeStyle = '#0b0c0d'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - r, H / 2); g.lineTo(W / 2 + r, H / 2); g.moveTo(W / 2, H / 2 - r); g.lineTo(W / 2, H / 2 + r); g.stroke();
   }
   g.drawImage($('gun'), ox, oy, sw * k, sh * k);
@@ -524,7 +525,7 @@ function frame(now) {
     $('clock').textContent = match.length === Infinity ? mmss(match.elapsed) : mmss(match.timeLeft);
     $('score').textContent = `${match.stats.score} pts`;
   }
-  const t = aimedAt(), friendly = !!t && match.teams && !match.isFoe(t.id), live = !!t && !friendly && !match.isOut(t.id);
+  const t = aimedAt(), friendly = !!(t && match.teams && !match.isFoe(t.id)), live = !!t && !friendly && !match.isOut(t.id);
   $('cross').classList.toggle('mate', friendly && !!match.whoIs(t.id));
   $('cross').classList.toggle('live', live); $('lock').classList.toggle('show', live && match.shieldOf(t.id) < 100);
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;

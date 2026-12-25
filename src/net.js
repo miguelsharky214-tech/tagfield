@@ -1,5 +1,5 @@
 // Talks to the room server and quietly reconnects, since phones drop the line whenever the player switches app.
-import { SERVER } from './config.js?v=my2plvg3';
+import { SERVER } from './config.js?v=my2r1aai';
 
 export const WHY = {
   missing: 'No room with that code. Check it, or create a new one.',
