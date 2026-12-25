@@ -144,3 +144,21 @@ h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14
 .row{display:flex;gap:10px;flex-wrap:wrap}.row button{min-height:54px;padding:0 26px;font-size:22px;font-weight:700;flex:1 1 170px}
 #primary{background:var(--orange);color:var(--ink)}#quit{background:#3a3532}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}#feed div{animation-duration:1.7s;animation-timing-function:steps(1,end)}}
+
+/* Highlights */
+.rec{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;background:#e85514;font-weight:700;text-align:left}.rec[hidden]{display:none}
+.rec i{width:16px;height:16px;border-radius:50%;border:3px solid var(--ink)}.rec[aria-pressed=true] i{background:#d10f0f;border-color:#fff}
+#recDot{font-size:16px;font-weight:700;align-self:flex-start;margin-top:4px}#recDot i{display:inline-block;width:11px;height:11px;border-radius:50%;background:#ff2a2a;margin-right:5px}#recDot[hidden]{display:none}
+#clip{display:block;width:100%;min-height:50px;margin-top:10px;font-size:20px;font-weight:700;background:var(--bone);color:var(--ink)}#clip[hidden],#clipMsg[hidden]{display:none}
+#clipMsg{margin:10px 0 0;font-weight:600;text-align:center}
+#clipView{position:absolute;inset:0;z-index:8;background:#0b0a09;display:flex;align-items:center;gap:14px;padding:var(--t) var(--r) var(--b) var(--l)}#clipView[hidden]{display:none}
+#clipView video{flex:1;min-width:0;height:100%;object-fit:contain;background:#000}#clipView div{display:grid;gap:10px;width:150px}
+#clipView button{min-height:56px;font-size:20px;font-weight:700;background:#3a3532}#clipShare{background:var(--orange)!important;color:var(--ink)}
+.duo{display:grid;gap:12px}
+@media(max-height:400px) and (min-aspect-ratio:23/20){.duo{grid-template-columns:1fr 1fr;gap:8px}.duo #start,.duo #friend{min-height:52px;font-size:20px;padding:0 6px}.rec{min-height:40px}}
+#sheet{overflow-y:auto;touch-action:pan-y}
+.links{display:flex;flex-wrap:wrap;justify-content:center;column-gap:24px}
+@container (max-height:430px){
+  #sheet h2{font-size:44px;margin-bottom:8px}#sheet #stats{grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px 14px;margin-bottom:12px}#sheet dd{font-size:32px}#sheet dt{font-size:16px}
+  #sheet .row button{min-height:48px}#clip{min-height:46px;margin-top:8px}#clipMsg{margin-top:8px}#spin,#flip{margin-top:2px}#sheet .powered{margin-top:0}
+}

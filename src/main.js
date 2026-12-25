@@ -1,14 +1,15 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2n8cfu';
-import { VersusMatch, TEAMS } from './versus.js?v=my2n8cfu';
-import { Room, createRoom } from './net.js?v=my2n8cfu';
-import { SERVER } from './config.js?v=my2n8cfu';
-import { Match } from './match.js?v=my2n8cfu';
-import { Detector, isUpright } from './detector.js?v=my2n8cfu';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2n8cfu';
-import { BlasterView } from './blaster.js?v=my2n8cfu';
-import { Fx } from './fx.js?v=my2n8cfu';
-import { openCamera, closeCamera } from './camera.js?v=my2n8cfu';
-import { sfx, unlock, buzz } from './audio.js?v=my2n8cfu';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2oc8ox';
+import { VersusMatch, TEAMS } from './versus.js?v=my2oc8ox';
+import { Room, createRoom } from './net.js?v=my2oc8ox';
+import { SERVER } from './config.js?v=my2oc8ox';
+import { Match } from './match.js?v=my2oc8ox';
+import { Detector, isUpright } from './detector.js?v=my2oc8ox';
+import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2oc8ox';
+import { BlasterView } from './blaster.js?v=my2oc8ox';
+import { Fx } from './fx.js?v=my2oc8ox';
+import { openCamera, closeCamera } from './camera.js?v=my2oc8ox';
+import { Recorder } from './recorder.js?v=my2oc8ox';
+import { sfx, unlock, buzz, listen } from './audio.js?v=my2oc8ox';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -116,7 +117,7 @@ async function startRound() {
   stayAwake();
   if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; if (match !== mine) return; }
   for (const n of [3, 2, 1]) { $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 700)); if (match !== mine) return; }
-  sfx.go(); last = performance.now(); screen_('play');
+  sfx.go(); last = performance.now(); screen_('play'); startClip();
   if (document.hidden) pause();
 }
 
@@ -126,7 +127,7 @@ function wire(m) {
   const on = (t, f) => m.addEventListener(t, (e) => f(e.detail));
   on('fire', () => { gun.fire(); sfx.fire(m.weapon); buzz(m.weapon === 'marksman' ? 45 : 14); drawAmmo(); });
   on('hit', (d) => { fx.marker(d.zone, d.shield === 0); fx.damage(d.damage, d.zone); fx.sparks(); fx.shield(d.id); sfx.hit(d.zone); });
-  on('tagged', (d) => { sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${d.name}` : d.zone === 'head' ? 'Head tag +100' : d.zone === 'blast' ? 'Grenade tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
+  on('tagged', (d) => { rec?.mark(); sfx.tagged(); buzz([30, 40, 60]); say(m.versus ? `You tagged ${d.name}` : d.zone === 'head' ? 'Head tag +100' : d.zone === 'blast' ? 'Grenade tag +100' : 'Tag +100', true); if (d.streak > 1 && d.streak % 3 === 0) say(`${d.streak} tags this round`); });
   on('reload', ({ ms }) => { gun.reload(ms); sfx.reload(); setAim(false); const r = $('reloading'); r.style.setProperty('--ms', `${ms}ms`); r.classList.remove('show'); void r.offsetWidth; r.classList.add('show'); });
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
@@ -189,10 +190,11 @@ function finish(s) {
   if (record) store.set('tagfield.best', s.score);
   setAim(false);
   showSheet(record ? 'New best' : 'Time', [...rows(s), ['Best score', Math.max(best, s.score)]], 'Play again', startRound);
+  finishClip();
 }
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 function toMenu() {
-  leaveRoom(); $('out').hidden = true; $('blind').hidden = true;
+  dropClip(); leaveRoom(); $('out').hidden = true; $('blind').hidden = true;
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
@@ -202,6 +204,66 @@ $('pause').addEventListener('click', pause);
 $('spin').addEventListener('click', () => { rotateCamera(90); detector.settle(); });
 $('flip').addEventListener('click', () => { side = -side; store.set('tagfield.side', side); layout(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+/* ---------- highlight clips ---------- */
+let rec = null, clip = null, canRecord = false, wantClips = store.get('tagfield.clips') !== 'off';
+function drawRecSwitch() {
+  for (const b of document.querySelectorAll('.rec')) { b.hidden = !canRecord; b.setAttribute('aria-pressed', wantClips); b.querySelector('span').textContent = wantClips ? 'Record my highlights: on' : 'Record my highlights: off'; }
+}
+Recorder.support().then((c) => { canRecord = !!c; drawRecSwitch(); });
+document.querySelectorAll('.rec').forEach((b) => b.addEventListener('click', () => { wantClips = !wantClips; store.set('tagfield.clips', wantClips ? 'on' : 'off'); drawRecSwitch(); }));
+listen((name, arg) => rec?.sound(name, arg));
+function startClip() {
+  dropClip();
+  if (!canRecord || !wantClips) return;
+  try { rec = new Recorder(sw / sh); } catch (e) { console.warn('Recording unavailable:', e.message); rec = null; }
+  $('recDot').hidden = !rec;
+}
+function dropClip() {
+  rec?.cancel(); rec = null; $('recDot').hidden = true;
+  if (clip) URL.revokeObjectURL(clip.url); clip = null;
+  $('clip').hidden = $('clipMsg').hidden = $('clipView').hidden = true; $('clipVideo').pause(); $('clipVideo').removeAttribute('src');
+}
+async function finishClip() {
+  if (!rec) return;
+  const r = rec; rec = null; $('recDot').hidden = true;
+  const msg = $('clipMsg'); msg.textContent = 'Making your highlights…'; msg.hidden = false;
+  let made = null; try { made = await r.finish(); } catch (e) { console.warn('Clip failed:', e); r.failed = true; }
+  if (rec || document.body.dataset.screen !== 'sheet') return; // already playing again, or gone
+  if (!made) { msg.textContent = r.failed ? 'The highlights couldn’t be saved this time.' : 'No tags this time, so no highlights.'; return; }
+  clip = { ...made, url: URL.createObjectURL(made.file) }; msg.hidden = true;
+  $('clip').textContent = `Watch my highlights (${Math.round(made.seconds)} seconds)`; $('clip').hidden = false;
+}
+$('clip').addEventListener('click', () => { const v = $('clipVideo'); v.src = clip.url; $('clipView').hidden = false; v.play().catch(() => {}); });
+$('clipClose').addEventListener('click', () => { $('clipVideo').pause(); $('clipView').hidden = true; });
+$('clipShare').addEventListener('click', async () => {
+  const share = { files: [clip.file], title: 'Tagfield' };
+  if (navigator.canShare?.(share)) { try { await navigator.share(share); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'); a.href = clip.url; a.download = clip.file.name; a.click();
+});
+// Copies what the player sees: camera, effects, scope, blaster, then a few numbers and the mark.
+function paintClip(g, W, H) {
+  const k = Math.max(W / sw, H / sh), ox = (W - sw * k) / 2, oy = (H - sh * k) / 2, F = '"Barlow Condensed", sans-serif';
+  const { rotate } = picture(), s = view().scale * k, vw = video.videoWidth, vh = video.videoHeight;
+  g.save(); g.translate(W / 2, H / 2); g.rotate((rotate * Math.PI) / 180); g.drawImage(video, (-vw * s) / 2, (-vh * s) / 2, vw * s, vh * s); g.restore();
+  g.drawImage($('fx'), ox, oy, sw * k, sh * k);
+  const scoped = hud.classList.contains('scoped');
+  if (scoped) {
+    const r = Math.min(sw, sh) * 0.47 * k; g.fillStyle = '#070707'; g.beginPath(); g.rect(0, 0, W, H); g.arc(W / 2, H / 2, r, 0, 7, true); g.fill();
+    g.strokeStyle = '#0b0c0d'; g.lineWidth = 2; g.beginPath(); g.moveTo(W / 2 - r, H / 2); g.lineTo(W / 2 + r, H / 2); g.moveTo(W / 2, H / 2 - r); g.lineTo(W / 2, H / 2 + r); g.stroke();
+  }
+  g.drawImage($('gun'), ox, oy, sw * k, sh * k);
+  if (!scoped) {
+    g.fillStyle = $('cross').classList.contains('live') ? '#ff5a1f' : '#fff';
+    if (hud.classList.contains('dot')) { g.beginPath(); g.arc(W / 2, H / 2, 5, 0, 7); g.fill(); } else for (const [x, y, w, h] of [[13, -1.5, 15, 3], [-28, -1.5, 15, 3], [-1.5, 13, 3, 15], [-1.5, -28, 3, 15]]) g.fillRect(W / 2 + x, H / 2 + y, w, h);
+  }
+  const text = (t, x, y, size, align = 'left', color = '#fff', w = 700) => { g.font = `${w} ${size}px ${F}`; g.textAlign = align; g.lineJoin = 'round'; g.lineWidth = size / 7; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(t, x, y); g.fillStyle = color; g.fillText(t, x, y); };
+  text($('clock').textContent, 32, 54, 42); text($('score').textContent, 32, 84, 26);
+  text(`${match.ammo[match.weapon]}/${match.spec.mag}`, W - 32, 54, 42, 'right');
+  [...$('feed').children].slice(-2).forEach((d, i) => text(d.textContent, W / 2, 54 + i * 40, 40, 'center'));
+  if (match.versus && match.live && match.out) { g.fillStyle = 'rgba(255,90,31,.85)'; g.fillRect(0, 0, W, H); g.fillStyle = '#14110f'; g.textAlign = 'center'; g.font = `700 ${H * 0.24}px ${F}`; g.fillText('Tagged out', W / 2, H * 0.57); }
+  text('Tagfield', 32, H - 50, 34); text('Powered by iWarehouse', 32, H - 24, 20, 'left', '#fff', 600);
+}
 
 /* ---------- playing a friend ---------- */
 let room = null, seen = null;
@@ -334,7 +396,7 @@ function onState(s) {
   else if (s.phase === 'live' && !match?.versus) { room.leave(); room = null; toMenu(); openJoin(); $('joinMsg').textContent = 'The page reloaded in the middle of a match. Join a new room to play again.'; return; }
   if (!match?.versus) return;
   match.apply(s);
-  if (s.phase === 'live' && before === 'countdown') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); if (document.body.dataset.screen === 'count') screen_('play'); }
+  if (s.phase === 'live' && before === 'countdown') { $('count').textContent = ''; $('turnHint').hidden = true; sfx.go(); if (document.body.dataset.screen === 'count') screen_('play'); startClip(); }
   if (s.phase === 'over' && before !== 'over') endVersus(s);
   if (s.phase === 'lobby') { const teams = match.teams; backToRoom(); $('roomMsg').textContent = teams ? 'The other team left, so the match ended.' : 'Your friend left the match.'; }
   for (const p of s.players) if (p.connected) offline.delete(p.id); else if (!offline.has(p.id) && s.phase === 'live') { offline.add(p.id); say(`${p.name} lost connection`); }
@@ -374,10 +436,11 @@ function endVersus(s) {
   const teams = s.mode === 'teams', best = [...s.players].sort((a, b) => b.tags - a.tags)[0];
   const title = !teams ? (s.won ? 'You win' : `${s.foe?.name ?? 'They'} won`) : s.won === null ? 'Draw' : `${TEAMS[s.won ? s.me.team : 1 - s.me.team].name} wins`;
   showSheet(title, teams && best?.tags ? [...versusRows(), [`Top: ${best.name}`, best.tags]] : versusRows(), 'Rematch', () => { backToRoom(); $('ready').click(); });
+  finishClip();
 }
 // Back to the lobby with the room and the camera still open.
 function backToRoom() {
-  match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('blind').hidden = true; $('count').textContent = '';
+  dropClip(); match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('blind').hidden = true; $('count').textContent = '';
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false); if (room?.state) drawRoom(room.state);
 }
 if (hashCode()) openJoin();
@@ -443,6 +506,7 @@ function frame(now) {
   $('cross').classList.toggle('live', live); $('lock').classList.toggle('show', live && match.shieldOf(t.id) < 100);
   if (live) $('lock').firstChild.style.width = `${match.shieldOf(t.id)}%`;
   fx.draw(detector.fresh(), view(), match);
+  if (rec && mode === 'play') rec.frame(paintClip, gone);
 }
 function placeVideo() {
   const rot = picture().rotate, sideways = rot % 180 !== 0;

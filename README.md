@@ -25,6 +25,10 @@ Everyone has a 100-point shield. Head tags do 1.7× damage and arms or legs 0.65
 
 Everyone has 2 grenades and 2 flashbangs per match. They land where the crosshair points and go off after 1.5 seconds. A grenade takes 70 shield from every enemy the camera sees near it. A flashbang turns their screen white for 3 seconds.
 
+## Highlight clips
+
+With **Record my highlights** on, the game keeps the few seconds around each of your tags and joins them into one video of up to 45 seconds. You can watch, save or share it on the results screen. It is made on the phone and never uploaded, and it is gone when the next round starts. The sound is the game's own, not the microphone. It needs Safari 16.4 or newer, or a current Chrome; where a phone can't record, the switch is hidden.
+
 ## How it works
 
 | File | Job |
@@ -32,6 +36,7 @@ Everyone has 2 grenades and 2 flashbangs per match. They land where the crosshai
 | `src/detector.js`, `src/detector.worker.js`, `src/model.js` | Run MoveNet on the camera image in a background thread, on the phone. No video is uploaded |
 | `src/tracks.js` | Gives each person a stable id between frames |
 | `src/hit.js` | Decides whether the crosshair is on a head, body or limb |
+| `src/recorder.js` | Records highlights and builds the video file |
 | `src/pan.js` | Follows camera movement, so a grenade stays on its spot |
 | `src/match.js` | Rules, ammo, shields and score, with no screen or camera code |
 | `src/blaster.js`, `src/fx.js`, `src/audio.js` | 3D blasters, effects and synthesised sound |
@@ -72,3 +77,4 @@ To try it locally, run `npm run server` and `npm start` in two terminals. To dep
 - `vendor/tf.min.js`: TensorFlow.js 4.22.0 (Apache 2.0)
 - `vendor/three.min.js`: three.js 0.188.0 (MIT)
 - `fonts/`: Barlow Condensed (SIL Open Font License 1.1)
+- `vendor/clip/`: [Mediabunny](https://mediabunny.dev) 1.66.8 and its AAC encoder (MPL 2.0). The encoder contains FFmpeg code (LGPL 2.1), see `vendor/clip/licenses`

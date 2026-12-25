@@ -1,5 +1,5 @@
 // Every sound is synthesised, so there are no audio files to load or license.
-let ac, out, noise;
+let ac, out, noise, at = null; // `at` is set while sounds are drawn again for a clip
 export function unlock() {
   if (!ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
@@ -9,21 +9,22 @@ export function unlock() {
   }
   ac.resume();
 }
+const clock = () => at ?? ac.currentTime;
 function tone(type, f0, f1, dur, vol, when = 0) {
   if (!ac) return;
-  const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+  const t = clock() + when, o = ac.createOscillator(), g = ac.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g).connect(out); o.start(t); o.stop(t + dur);
 }
 function burst(freq, q, dur, vol, when = 0, type = 'bandpass') {
   if (!ac) return;
-  const t = ac.currentTime + when, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  const t = clock() + when, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   s.buffer = noise; f.type = type; f.frequency.value = freq; f.Q.value = q;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   s.connect(f).connect(g).connect(out); s.start(t, Math.random() * 0.5); s.stop(t + dur);
 }
-export const sfx = {
+const sounds = {
   fire(weapon) {
     if (weapon === 'marksman') {
       burst(900, 0.5, 0.45, 0.7, 0, 'lowpass'); tone('sawtooth', 1500, 60, 0.32, 0.35); tone('sine', 130, 38, 0.4, 0.7);
@@ -48,4 +49,18 @@ export const sfx = {
   out() { tone('sawtooth', 420, 50, 0.7, 0.5); tone('square', 210, 40, 0.7, 0.25); },
   over() { [880, 660, 440].forEach((f, i) => tone('triangle', f, f, 0.25, 0.35, i * 0.16)); },
 };
+let heard = null;
+export const listen = (f) => { heard = f; }; // told about every sound, for highlight clips
+export const sfx = Object.fromEntries(Object.entries(sounds).map(([name, play]) => [name, (arg) => { heard?.(name, arg); play(arg); }]));
+
+/** Plays [{t, name, arg}] into an AudioBuffer. The sounds are made in code, so a clip needs no microphone. */
+export async function redraw(events, seconds) {
+  if (!noise) return null;
+  const off = new OfflineAudioContext(2, Math.ceil(seconds * 48000), 48000), live = [ac, out];
+  try {
+    ac = off; out = off.createDynamicsCompressor(); out.connect(off.destination);
+    for (const e of events) { at = Math.max(0, e.t); sounds[e.name]?.(e.arg); }
+  } finally { [ac, out] = live; at = null; }
+  return off.startRendering();
+}
 export const buzz = (ms) => { try { navigator.vibrate?.(ms); } catch {} };

@@ -10,7 +10,7 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my2n8cfu">
+<link rel="stylesheet" href="styles.css?v=my2oc8ox">
 </head>
 <body data-screen="menu">
 
@@ -29,7 +29,7 @@
 
 
 <section id="hud" aria-label="Game controls">
-  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div><div id="mine" role="img" aria-label="Your shield"><i></i></div></div>
+  <div class="top left"><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button><div><b id="clock">1:00</b><span id="score">0</span></div><div id="recDot" hidden><i></i>Rec</div><div id="mine" role="img" aria-label="Your shield"><i></i></div></div>
   <div class="top right"><div id="ammo"><b>35</b><span>/35</span></div><div id="rounds"></div><small id="gunName"></small></div>
   <div id="feed" role="status"></div>
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
@@ -59,9 +59,18 @@
     <h2 id="sheetTitle"></h2>
     <dl id="stats"></dl>
     <div class="row"><button id="primary"></button><button id="quit">Back to menu</button></div>
+    <p id="clipMsg" role="status" hidden></p>
+    <button id="clip" hidden></button>
+    <div class="links">
     <button id="spin">Camera sideways? Rotate it</button>
     <button id="flip" hidden>Upside down? Flip the screen</button>
+    </div>
+    <p class="powered">Powered by <b>iWarehouse</b></p>
   </div>
+</section>
+<section id="clipView" role="dialog" aria-modal="true" aria-label="Your highlights" hidden>
+  <video id="clipVideo" playsinline controls loop></video>
+  <div><button id="clipShare">Save or share</button><button id="clipClose">Close</button></div>
 </section>
 
 </div>
@@ -79,10 +88,12 @@
       <button role="radio" data-seconds="180" aria-checked="false">3 min</button>
       <button role="radio" data-seconds="0" aria-checked="false">No limit</button>
     </div>
+    <button class="rec" aria-pressed="false" hidden><i></i><span></span></button>
+    <div class="duo">
     <button id="start"><span id="startLabel">Start solo round</span><i id="bar"></i></button>
     <button id="friend" class="dark">Play with friends</button>
-    <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video stays on this phone.</p>
-    <p class="powered">Powered by <b>iWarehouse</b></p>
+    </div>
+    <p id="note" role="status">Play with people who’ve said yes, and watch your step. Video and highlights stay on this phone.</p>
   </div>
   <div class="panel" id="join" hidden>
     <h2>Play with friends</h2>
@@ -98,12 +109,13 @@
     <button id="share" class="dark">Send link to friends</button>
     <button id="ready" class="light">I’m ready</button>
     <p class="msg" id="roomMsg" role="status"></p>
+    <button class="rec" aria-pressed="false" hidden><i></i><span></span></button>
     <ul id="players"></ul>
     <button class="link" id="leave">Leave room</button>
   </div>
   <p class="powered">Powered by <b>iWarehouse</b></p>
 </main>
 
-<script type="module" src="src/main.js?v=my2n8cfu"></script>
+<script type="module" src="src/main.js?v=my2oc8ox"></script>
 </body>
 </html>
