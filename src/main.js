@@ -1,19 +1,20 @@
-import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my2zap3a';
-import { VersusMatch, TEAMS } from './versus.js?v=my2zap3a';
-import { Room, createRoom } from './net.js?v=my2zap3a';
-import { SERVER } from './config.js?v=my2zap3a';
-import { Invasion } from './invasion.js?v=my2zap3a';
-import { Look } from './look.js?v=my2zap3a';
-import { DroneView, CAMERA_DEG } from './drones.js?v=my2zap3a';
-import { readBoard, startRun, finishRun } from './board.js?v=my2zap3a';
-import { Match } from './match.js?v=my2zap3a';
-import { Detector, isUpright } from './detector.js?v=my2zap3a';
-import { pickTarget, inBlast, bodyScale } from './hit.js?v=my2zap3a';
-import { BlasterView } from './blaster.js?v=my2zap3a';
-import { Fx } from './fx.js?v=my2zap3a';
-import { openCamera, closeCamera } from './camera.js?v=my2zap3a';
-import { Recorder } from './recorder.js?v=my2zap3a';
-import { sfx, unlock, buzz, listen } from './audio.js?v=my2zap3a';
+import { similarity, average, pack, unpack, hasLegs, ALIKE } from './outfit.js?v=my32m242';
+import { VersusMatch, TEAMS } from './versus.js?v=my32m242';
+import { Room, createRoom } from './net.js?v=my32m242';
+import { SERVER } from './config.js?v=my32m242';
+import { Invasion } from './invasion.js?v=my32m242';
+import { Look } from './look.js?v=my32m242';
+import { DroneView, CAMERA_DEG } from './drones.js?v=my32m242';
+import { readBoard, startRun, finishRun } from './board.js?v=my32m242';
+import { Match } from './match.js?v=my32m242';
+import { Detector, isUpright } from './detector.js?v=my32m242';
+import { toss as launch, arc, caught } from './toss.js?v=my32m242';
+import { pickTarget, bodyScale } from './hit.js?v=my32m242';
+import { BlasterView } from './blaster.js?v=my32m242';
+import { Fx } from './fx.js?v=my32m242';
+import { openCamera, closeCamera } from './camera.js?v=my32m242';
+import { Recorder } from './recorder.js?v=my32m242';
+import { sfx, unlock, buzz, listen, hum } from './audio.js?v=my32m242';
 
 const $ = (id) => document.getElementById(id);
 const video = $('cam'), hud = $('hud');
@@ -91,7 +92,7 @@ radio('.rounds button', (d) => { seconds = +d.seconds; });
 const NOTE = $('note').textContent;
 $('start').addEventListener('click', async () => {
   if (busy) return;
-  busy = true; unlock(); lockLandscape();
+  busy = true; unlock(); lockLandscape(); look.start(true);
   $('start').setAttribute('aria-busy', 'true'); $('note').className = ''; $('note').textContent = NOTE;
   try {
     $('startLabel').textContent = 'Starting camera';
@@ -102,19 +103,22 @@ $('start').addEventListener('click', async () => {
 });
 
 /* ---------- a round ---------- */
-detector.wantPan = () => !!match?.thrown.length;
-detector.onPan = (dx, dy) => { for (const b of match?.thrown ?? []) { b.at.x += dx; b.at.y += dy; } };
+// Where the phone points comes from its motion sensors, or, where those need asking for, from how the picture slides.
+let holding = null; // {kind, since} while a grenade button is held down
+const inAir = () => !!match && (match.thrown.length > 0 || !!holding || drones.busy);
+detector.wantPan = () => !match?.invasion && !look.moving && inAir();
+detector.onPan = (dx, dy) => { const f = lens(); look.slide(dx / f, dy / f); };
 function setStage(m) {
   match = m; wire(match); fx.clear(); setAim(false);
   gun.mode = 'play'; gun.select(chosen, false); $('feed').replaceChildren();
   drawAmmo(); drawGear(); sighted = 0; $('blind').hidden = true; $('scan').disabled = false; $('scan').querySelector('em').textContent = match.scans;
-  $('reloading').classList.remove('show');
-  screen_('count'); layout();
+  $('reloading').classList.remove('show'); holding = null; drones.clear(); $('lesson').hidden = true; look.soft = !m.invasion; look.centre();
+  if (!m.invasion) m.solids = bodies;
+  screen_('count'); layout(); drones.warm();
   $('count').textContent = '';
   hud.classList.toggle('versus', !!m.versus); $('stage').classList.toggle('drones', !!m.invasion); $('boss').hidden = true;
 }
 async function startRound() {
-  if (match?.invasion) { drones.clear(); look.stop(); }
   setStage(new Match({ seconds, weapon: chosen }));
   const mine = match;
   // The camera is already live behind this, so a slow first load never looks like a freeze.
@@ -140,13 +144,13 @@ function wire(m) {
   on('reloaded', () => { $('reloading').classList.remove('show'); drawAmmo(); });
   on('swap', ({ weapon }) => { gun.select(weapon); sfx.swap(); setAim(false); $('reloading').classList.remove('show'); drawAmmo(); });
   on('scan', () => { fx.scan(4000); sfx.scan(); $('scan').querySelector('em').textContent = m.scans; $('scan').disabled = !m.scans; });
-  on('throw', ({ kind }) => { sfx.throwIt(); buzz(20); drawGear(); setTimeout(() => sfx.clink(), 640); });
+  on('throw', () => { sfx.throwIt(); buzz(20); drawGear(); });
+  on('knock', ({ b, hard }) => { sfx.thud(hard, from(b.body.p)); if (b.body.p[1] < -1.2) drones.dust(b.body.p, hard); });
   if (m.invasion) wireDrones(on);
   on('boom', (b) => {
-    if (m.invasion) { fx.boom(b.kind, b.at, view(), sh * 0.6); sfx[b.kind](); buzz(b.kind === 'grenade' ? [60, 30, 40] : 40); m.burst(b.kind, b.dir); return; }
-    const v = view(), people = detector.fresh(2000), near = people.filter((p) => inBlast(p, b.at.x, b.at.y)), ref = near[0] ?? people[0];
-    fx.boom(b.kind, b.at, v, ref ? bodyScale(ref) * v.scale * 4.2 : sh * 0.55); sfx[b.kind](); buzz(b.kind === 'grenade' ? [60, 30, 40] : 40);
-    m.blast(b.kind, near.map((p) => p.id));
+    const p = b.body.p, big = b.kind === 'grenade'; drones.blast(b.kind, p); sfx[b.kind](undefined, from(p)); if (big) sfx.boomTail(undefined, from(p)); buzz(big ? [70, 30, 50, 30, 30] : 40);
+    if (m.invasion) { caughtUp = true; m.burst(b.kind, p); caughtUp = false; return; }
+    m.blast(b.kind, detector.fresh(2000).filter((q) => caught(p, whereIs(q), b.kind)).map((q) => q.id));
   });
   on('flashed', (d) => { if (d.id !== undefined) fx.flashed(d.id); say(m.versus ? `You flashed ${d.name}` : 'Flashed +25', true); });
   on('over', (s) => { sfx.over(); finish(s); });
@@ -168,9 +172,58 @@ function drawAmmo() {
 function drawGear() { for (const k of ['grenade', 'flash']) { $(k).querySelector('em').textContent = match.gear[k]; $(k).disabled = !match.gear[k]; } }
 // The match clock moves once per frame. On a slow phone it can be well behind when a button is pressed, so catch up first.
 function catchUp() { if (match?.versus) { const now = performance.now(); match.tick(Math.max(0, now - last)); last = Math.max(last, now); } }
-function toss(kind) {
-  if (match.invasion) { if (match.throwIt(kind, { x: 0, y: 0 })) match.thrown.at(-1).dir = look.dir; return; }
-  catchUp(); const { w, h } = picture(); match.throwIt(kind, { x: w / 2, y: h / 2 }); }
+/* Throwing. A quick tap lands the grenade by whoever is nearest the crosshair; holding shows the arc first. */
+const lens = () => { const { w, h } = picture(); return Math.max(w, h) / 2 / Math.tan((CAMERA_DEG / 2) * Math.PI / 180); }; // camera pixels per unit of slope
+const focal = () => lens() * view().scale;
+/** Where a person stands, in metres. Shoulders are about 40 cm across, which gives the distance. */
+function whereIs(p) {
+  const { w } = picture(), f = lens(), d = (f * 0.4) / Math.max(1, bodyScale(p)), a = Math.atan2(look.dir[0], -look.dir[2]) + Math.atan(((p.box.x0 + p.box.x1) / 2 - w / 2) / f);
+  return { x: Math.sin(a) * d, z: -Math.cos(a) * d, d };
+}
+/** People as round things a grenade can bounce off: chest and hips. */
+const bodies = () => detector.fresh(600).flatMap((p) => { const { x, z } = whereIs(p); return [{ p: [x, -0.4, z], r: 0.32, soft: true }, { p: [x, -0.95, z], r: 0.28, soft: true }]; });
+/** Which side a sound at this spot comes from. */
+function from(p) {
+  const [x, , z] = look.dir, d = Math.hypot(p[0], p[2]) || 1, side = (p[0] * -z + p[2] * x) / d / (Math.hypot(x, z) || 1), ahead = p[0] * x + p[2] * z;
+  return { pan: Math.max(-1, Math.min(1, side * 1.1)), behind: ahead < 0, gain: Math.max(0.35, Math.min(1.1, 1.25 - d / 16)) };
+}
+let caughtUp = false; // while a blast is hitting drones, so they don't each shout as well
+// Never closer than the nearest floor the camera can see.
+const howFar = () => Math.max(5.5, nearest());
+function nearest() {
+  if (match.invasion) {
+    const [x, y, z] = look.dir, off = (d) => Math.acos(Math.min(1, Math.sin(d.yaw) * Math.cos(d.pitch) * x + Math.sin(d.pitch) * y - Math.cos(d.yaw) * Math.cos(d.pitch) * z));
+    return match.drones.filter((d) => off(d) < 0.4).sort((a, b) => off(a) - off(b))[0]?.dist ?? 7.5;
+  }
+  const { w } = picture(), off = (p) => Math.abs((p.box.x0 + p.box.x1) / 2 - w / 2), near = detector.fresh(600).filter((p) => off(p) < w * 0.25).sort((a, b) => off(a) - off(b))[0];
+  return near ? whereIs(near).d : 7;
+}
+const HOLD_MS = 220;
+function toss(kind, aimed) { catchUp(); match.throwIt(kind, launch(look.dir, aimed ? undefined : howFar())); }
+// Timed by the touches themselves, so a phone that is running slowly doesn't mistake a tap for a hold.
+const wind = (kind, e) => { if (match.gear[kind] && !match.out) holding = { kind, since: e?.timeStamp ?? performance.now() }; };
+function letGo(kind, e) {
+  const cancelled = e?.type === 'pointercancel';
+  const h = holding; if (h?.kind !== kind) return;
+  holding = null; const aimed = (e?.timeStamp ?? performance.now()) - h.since > HOLD_MS;
+  if (playing() && !(cancelled && aimed)) toss(kind, aimed);
+}
+/** Draws thrown gear and blasts, in every kind of game. */
+let shakeX = 0, shakeY = 0, shaken = false;
+function drawWorld(dt) {
+  look.update(screenAngle(), turn);
+  if (holding && (!playing() || match.out || !match.gear[holding.kind])) holding = null;
+  drones.aim = holding && performance.now() - holding.since > HOLD_MS ? { ...arc(look.dir), kind: holding.kind } : null;
+  const on = !!match.invasion || match.thrown.length > 0 || drones.busy, box = $('world');
+  if (box.hidden === on) box.hidden = !on;
+  if (on) drones.render(match, look.q, focal(), dt);
+  const k = calm ? 0 : drones.quake * 22, t = performance.now() / 1000;
+  shakeX = k * Math.sin(t * 71); shakeY = k * Math.cos(t * 83);
+  if (!k && !shaken) return;
+  shaken = k > 0; const move = (x, y) => (k ? `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` : '');
+  for (const id of ['world', 'fx']) $(id).style.transform = move(shakeX, shakeY);
+  $('gun').style.transform = move(shakeX * -0.5, shakeY * 0.6);
+}
 // Flashed: one smooth fade to white and back. A second flashbang only makes it last longer, so the screen never flickers.
 let blindAt = 0, sighted = 0;
 function blind({ ms, from }) {
@@ -190,7 +243,7 @@ function showSheet(title, rows, primary, action) {
   $('sheetTitle').textContent = title;
   $('boardMsg').hidden = true;
   $('stats').replaceChildren(...rows.map(([k, v]) => { const d = document.createElement('div'), t = document.createElement('dt'), n = document.createElement('dd'); t.textContent = k; n.textContent = v; d.append(t, n); return d; }));
-  $('primary').textContent = primary; onPrimary = action; firing = false; $('fire').classList.remove('on'); screen_('sheet');
+  $('primary').textContent = primary; onPrimary = action; firing = false; holding = null; hum([]); $('lesson').hidden = true; $('shareScore').hidden = true; $('fire').classList.remove('on'); screen_('sheet');
 }
 const accuracy = (s) => (s.shots ? `${Math.round((s.hits / s.shots) * 100)}%` : '0%');
 const droneRows = (m) => [['Score', m.stats.score], ['Wave', `${Math.max(1, m.wave)} of 5`], ['Drones down', m.killed], ['Accuracy', accuracy(m.stats)]];
@@ -198,7 +251,7 @@ const rows = (s) => [['Score', s.score], ['Tags', s.tags], ['Head tags', s.headT
 function pause() {
   if (!playing()) return;
   if (match.versus) { showSheet('Match still on', versusRows(), 'Resume', () => screen_(match.live ? 'play' : 'count')); return; }
-  showSheet('Paused', match.invasion ? droneRows(match) : rows(match.stats), 'Resume', () => { last = performance.now(); if (match.invasion) look.centre(); screen_('play'); });
+  showSheet('Paused', match.invasion ? droneRows(match) : rows(match.stats), 'Resume', () => { last = performance.now(); if (match.invasion) { look.centre(); $('lesson').hidden = !match.practice; } screen_('play'); });
   if (match.invasion) { $('boardMsg').textContent = 'Drones in the wrong place? Point your phone where you want them, then tap Resume.'; $('boardMsg').hidden = false; }
 }
 function finish(s) {
@@ -211,7 +264,7 @@ function finish(s) {
 $('primary').addEventListener('click', () => { unlock(); onPrimary(); });
 function toMenu() {
   dropClip(); leaveRoom(); $('out').hidden = true; $('blind').hidden = true;
-  if (match?.invasion) { drones.clear(); look.stop(); showBoard(); } $('stage').classList.remove('drones');
+  if (match?.invasion) showBoard(); drones.clear(); look.stop(); hum([]); holding = null; $('stage').classList.remove('drones'); $('world').hidden = true;
   match = null; detector.stop(); closeCamera(video); fx.clear(); setAim(false); zoom = 1; wake?.release?.(); wake = null;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout();
@@ -225,8 +278,6 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 /* ---------- Drone Invasion ---------- */
 look.onUpsideDown = () => { side = -side; store.set('tagfield.side', side); layout(); };
 let easy = store.get('tagfield.easy') === '1', shownBoard = 'today', boardData = null, run = null;
-// How many stage pixels one unit of slope covers, so drawn drones line up with the camera picture.
-const focal = () => { const { w, h } = picture(); return (Math.max(w, h) / 2 / Math.tan((CAMERA_DEG / 2) * Math.PI / 180)) * view().scale; };
 const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
 radio('[data-easy]', (d) => { easy = d.easy === '1'; store.set('tagfield.easy', d.easy); });
 radio('[data-board]', (d) => { shownBoard = d.board; drawBoard(); });
@@ -262,23 +313,38 @@ async function playDronesAgain() {
   try { await startInvasion(); } finally { busy = false; }
 }
 async function startInvasion() {
-  dropClip(); drones.clear(); setStage(new Invasion({ weapon: chosen, easy, seed: Math.floor(Math.random() * 1e9) }));
+  dropClip(); drones.clear(); setStage(new Invasion({ weapon: chosen, easy, practice: wantPractice, seed: Math.floor(Math.random() * 1e9) }));
   const mine = match; look.centre(); stayAwake();
   $('loading').textContent = 'Clear some space around you. Turn on the spot, don’t walk.'; $('loading').hidden = false;
   if (turn) { $('turnHint').hidden = false; await new Promise((r) => setTimeout(r, 2000)); $('turnHint').hidden = true; }
   for (const n of [3, 2, 1]) { if (match !== mine) return; $('count').textContent = n; sfx.tick(); await new Promise((r) => setTimeout(r, 900)); }
   $('loading').hidden = true; if (match !== mine) return;
-  look.centre(); sfx.go(); last = performance.now(); screen_('play'); startClip();
-  if (!look.moving) say('Drag the screen to look around');
+  look.centre(); sfx.go(); last = performance.now(); screen_('play'); if (!match.practice) startClip();
+  if (!look.moving && !match.practice) say('Drag the screen to look around');
   if (document.hidden) pause();
 }
+const spot = (o) => from([Math.sin(o.yaw) * Math.cos(o.pitch ?? 0) * o.dist, 0, -Math.cos(o.yaw) * Math.cos(o.pitch ?? 0) * o.dist]);
+const HUM = { scout: 236, zig: 330, tank: 176, boss: 118 };
+const hums = () => [...match.drones].sort((a, b) => a.dist - b.dist).slice(0, 3).map((d) => { const w = spot(d); return { ...w, gain: w.gain * Math.min(1, 9 / d.dist), pitch: HUM[d.kind] * (1 + 0.05 * Math.sin(d.t * 5)) }; });
+const LESSONS = ['', 'Turn to find the drone', 'Hold Fire to shoot it', 'Tap Grenade, or hold it to aim', 'You’re ready!'];
+let wantPractice = store.get('tagfield.trained') !== '1';
+const drawPractice = () => { $('teach').textContent = `Practice first: ${wantPractice ? 'on' : 'off'}`; $('teach').setAttribute('aria-pressed', wantPractice); };
+$('teach').addEventListener('click', () => { wantPractice = !wantPractice; drawPractice(); }); drawPractice();
+$('skip').addEventListener('click', () => match?.begin?.());
 function wireDrones(on) {
-  const m = match; let toldAt = -1e9; const tell = (t, zone) => { if (m.elapsed - toldAt < 600) return; toldAt = m.elapsed; fx.damage(t, zone); };
+  const m = match; let toldAt = -1e9; const tell = (t, zone) => { if (Math.abs(m.elapsed - toldAt) < 600) return; toldAt = m.elapsed; fx.damage(t, zone); };
   on('wave', ({ wave, boss }) => { drawGear(); if (boss) { sfx.boss(); say('Boss! Hit the 3 glowing spots', true); } else { sfx.wave(); say(`Wave ${wave}`, true); if (wave === 4) say('Shields: use a grenade or flash'); } });
+  on('lesson', ({ step }) => {
+    const box = $('lesson'), tip = box.querySelector('span'); box.hidden = false; box.querySelector('b').textContent = step < 4 ? `Practice ${step} of 3` : 'Practice'; tip.textContent = LESSONS[step]; $('skip').hidden = step > 3;
+    for (const [id, n] of [['fire', 2], ['grenade', 3]]) $(id).classList.toggle('here', step === n); if (step > 1) sfx.tagged();
+    if (step === 1) { const [x, , z] = look.dir; setTimeout(() => { if (match === m && m.practice && m.lesson === 1 && look.dir[0] * x + look.dir[2] * z > 0.995) tip.textContent = look.moving ? 'Turn your whole body with the phone' : 'Drag the screen to turn. To use motion, reload the page and tap Allow'; }, 5000); }
+  });
+  on('begin', () => { $('lesson').hidden = true; for (const id of ['fire', 'grenade']) $(id).classList.remove('here'); store.set('tagfield.trained', '1'); wantPractice = false; drawPractice(); drawAmmo(); drawGear(); $('reloading').classList.remove('show'); startClip(); });
   on('cleared', () => { sfx.tagged(); say('Wave clear, shield +30'); });
-  on('zap', () => sfx.zap());
-  on('struck', () => { sfx.struck(); buzz([50, 30, 50]); const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); });
-  on('pop', (b) => { sfx.pop(); drones.burst(b, 0.45); });
+  on('zap', (d) => sfx.zap(undefined, spot(d)));
+  on('arrive', (d) => sfx.arrive(undefined, spot(d)));
+  on('struck', (b) => { sfx.struck(undefined, spot({ ...b, dist: 3 })); buzz([50, 30, 50]); const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on'); });
+  on('pop', (b) => { sfx.pop(undefined, spot(b)); drones.burst(b, 0.45); });
   on('dhit', ({ d, damage, note, core }) => {
     const zone = core !== undefined ? 'head' : 'body'; fx.marker(zone, d.hp <= 0.5); fx.sparks();
     if (note === 'armour') { tell('Aim for a glowing spot', zone); sfx.clank(); } else if (note === 'shield') { tell('Shield', zone); sfx.clank(); } else { fx.damage(damage, zone); sfx.hit(zone); }
@@ -286,7 +352,8 @@ function wireDrones(on) {
   on('core', ({ d, core }) => { const c = m.cores(d)[core]; drones.burst({ ...c, dist: d.dist - 1 }, 0.8, true); sfx.smash(); rec?.mark(); buzz(60); });
   on('stunned', () => sfx.pop());
   on('kill', ({ d, streak }) => {
-    drones.burst(d, d.kind === 'boss' ? 2.4 : 0.8, true); sfx.smash(); buzz(d.kind === 'boss' ? [80, 40, 80, 40, 160] : [30, 30, 40]);
+    if (m.practice) { drones.burst(d, 0.8, true, caughtUp); sfx.smash(undefined, spot(d)); buzz(30); return; }
+    drones.burst(d, d.kind === 'boss' ? 2.4 : 0.8, true, caughtUp && d.kind !== 'boss'); sfx.smash(undefined, spot(d)); buzz(d.kind === 'boss' ? [80, 40, 80, 40, 160] : [30, 30, 40]);
     if (d.kind === 'boss') { say('Boss down!', true); rec?.mark(); } else if (streak % 5 === 0) { say(`${streak} in a row!`, true); rec?.mark(); } else if (d.kind === 'tank' || m.killed === 1) rec?.mark();
   });
   on('ended', ({ won }) => { if (won) { rec?.mark(); sfx.win(); } else sfx.out(); firing = false; setAim(false); setTimeout(() => { if (match === m) endInvasion(m); }, won ? 1500 : 700); });
@@ -294,23 +361,21 @@ function wireDrones(on) {
 async function endInvasion(m) {
   const s = m.stats, best = +store.get('tagfield.drones') || 0, record = s.score > best; if (record) store.set('tagfield.drones', s.score);
   showSheet(m.won ? 'You beat the boss!' : 'Shield down', [...droneRows(m), ['Your best', Math.max(best, s.score)]], 'Play again', playDronesAgain);
-  finishClip();
+  finishClip(); makeCard(m);
   const box = $('boardMsg'), tell = (t) => { if (match === m && document.body.dataset.screen === 'sheet') { box.textContent = t; box.hidden = false; } }, id = run?.run;
   if (!run) { tell('Add a nickname before you play to join the leaderboard.'); return; }
   run = null; const r = id ? await finishRun(id, { score: s.score, wave: Math.max(1, m.wave), won: m.won, ms: Math.round(m.elapsed) }) : { error: 'offline' };
   if (r.error) { tell('Your score couldn’t be added to the leaderboard this time.'); return; }
-  boardData = r; tell(`You’re number ${r.today.rank} today and number ${r.all.rank} of all time.`);
+  boardData = r; makeCard(m, r); tell(`You’re number ${r.today.rank} today and number ${r.all.rank} of all time.`);
 }
 function drawDrones(dt) {
   if (held.size) look.drag((held.has('ArrowLeft') - held.has('ArrowRight')) * dt * 1.8, (held.has('ArrowUp') - held.has('ArrowDown')) * dt * 1.2, 1);
-  look.update(screenAngle(), turn); if (look.reclined && !match.front) { say('Leaning back: drones stay in front of you'); match.gather(); } match.front = look.reclined;
-  drones.render(match, look.q, focal(), dt);
-  const { w, h } = picture(), k = view().scale;
-  for (const b of match.thrown) if (b.dir) { const p = drones.project(b.dir); b.at.x = (p.x - sw / 2) / k + w / 2; b.at.y = (p.y - sh / 2) / k + h / 2; }
+  if (look.reclined && !match.front) { say('Leaning back: drones stay in front of you'); match.gather(); } match.front = look.reclined;
+  if (playing()) match.teach(look.dir);
 }
 function drawDroneHud() {
   const [fxx, , fz] = look.dir, yaw = Math.atan2(fxx, -fz), boss = match.drones.find((d) => d.kind === 'boss');
-  $('clock').textContent = match.wave ? `Wave ${match.wave}/5` : 'Get ready'; $('score').textContent = `${match.stats.score} pts`;
+  $('clock').textContent = match.practice ? 'Practice' : match.wave ? `Wave ${match.wave}/5` : 'Get ready'; $('score').textContent = `${match.stats.score} pts`;
   $('mine').firstChild.style.width = `${match.shield}%`; $('mine').classList.toggle('low', match.shield <= 35);
   if ($('boss').hidden === !!boss) $('boss').hidden = !boss; if (boss) $('boss').querySelector('u').style.width = `${(boss.hp / boss.max) * 100}%`;
   drones.drawRadar(match, yaw);
@@ -336,6 +401,37 @@ addEventListener('pointermove', (e) => {
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (e.pointerId === dragId) dragId = null; });
 const held = new Set();
 addEventListener('keydown', (e) => { if (match?.invasion && e.key.startsWith('Arrow')) { e.preventDefault(); held.add(e.key); } }); addEventListener('keyup', (e) => held.delete(e.key));
+
+/* ---------- a picture of the score to share ---------- */
+// Drawn as soon as the game ends, because phones only open the share screen straight after a tap.
+let card = null;
+const LINK = `${location.origin}${location.pathname}`;
+async function makeCard(m, ranks) {
+  const W = 1080, H = 1350, c = document.createElement('canvas'), g = c.getContext('2d'), F = '"Barlow Condensed", "Arial Narrow", sans-serif', ink = '#14110f', bone = '#f6f1e7'; c.width = W; c.height = H;
+  try { await document.fonts.load(`700 80px ${F}`); } catch {}
+  g.fillStyle = '#ff6a1f'; g.fillRect(0, 0, W, H);
+  // Comic rays behind the drone.
+  g.save(); g.translate(W / 2, 470); g.fillStyle = '#ff8644'; for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.beginPath(); g.moveTo(0, 0); g.lineTo(1300, -115); g.lineTo(1300, 115); g.fill(); } g.restore();
+  const text = (t, y, size, color = ink, w = 700) => { g.font = `${w} ${size}px ${F}`; g.textAlign = 'center'; while (g.measureText(t).width > W - 110) { size -= 4; g.font = `${w} ${size}px ${F}`; } g.fillStyle = color; g.fillText(t, W / 2, y); };
+  text('Tagfield: Drone Invasion', 108, 74);
+  if (match !== m) return;
+  try { g.drawImage(drones.portrait(m.wave === 5 ? 'boss' : 'scout', 640), W / 2 - 320, 135, 640, 640); } catch (e) { console.warn(e); }
+  g.fillStyle = ink; g.fillRect(0, 780, W, 370);
+  text(m.stats.score.toLocaleString('en'), 960, 214, bone);
+  const rank = ranks?.today.rank ? `Number ${ranks.today.rank} today` : '';
+  text([store.get('tagfield.nick'), m.won ? 'Beat the boss' : `Reached wave ${Math.max(1, m.wave)} of 5`, rank].filter(Boolean).join('  •  '), 1042, 52, '#ffc53d');
+  text(`${m.killed} drones down, ${accuracy(m.stats)} accuracy${m.easy ? ', Easy' : ''}`, 1108, 44, bone, 600);
+  text('Can you beat me?', 1236, 88); text(LINK.replace(/^https?:\/\//, '').replace(/\/$/, ''), 1284, 34, ink, 600); text('Powered by iWarehouse', 1326, 30, ink, 600);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92)); if (match !== m || !blob) return;
+  card = { file: new File([blob], `tagfield-score-${m.stats.score}.jpg`, { type: 'image/jpeg' }), text: `I scored ${m.stats.score.toLocaleString('en')} in Tagfield Drone Invasion. Can you beat me? ${LINK}?v=${BUILD}` };
+  if (document.body.dataset.screen === 'sheet') $('shareScore').hidden = false;
+}
+$('shareScore').addEventListener('click', async () => {
+  if (!card) return; const both = { files: [card.file], text: card.text };
+  if (navigator.canShare?.(both)) { try { await navigator.share(both); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const a = document.createElement('a'), url = URL.createObjectURL(card.file); a.href = url; a.download = card.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+  try { await navigator.clipboard.writeText(card.text); $('boardMsg').textContent = 'Picture saved, and the message with the link is copied.'; $('boardMsg').hidden = false; } catch {}
+});
 
 /* ---------- highlight clips ---------- */
 let rec = null, clip = null, canRecord = false, wantClips = store.get('tagfield.clips') !== 'off';
@@ -378,7 +474,7 @@ function paintClip(g, W, H) {
   const k = Math.max(W / sw, H / sh), ox = (W - sw * k) / 2, oy = (H - sh * k) / 2, F = '"Barlow Condensed", sans-serif';
   const { rotate } = picture(), s = view().scale * k, vw = video.videoWidth, vh = video.videoHeight;
   g.save(); g.translate(W / 2, H / 2); g.rotate((rotate * Math.PI) / 180); g.drawImage(video, (-vw * s) / 2, (-vh * s) / 2, vw * s, vh * s); g.restore();
-  if (match.invasion) g.drawImage($('world'), ox, oy, sw * k, sh * k);
+  if (!$('world').hidden) g.drawImage($('world'), ox, oy, sw * k, sh * k);
   g.drawImage($('fx'), ox, oy, sw * k, sh * k);
   const scoped = hud.classList.contains('scoped');
   if (scoped) {
@@ -453,7 +549,7 @@ $('ready').addEventListener('click', async () => {
   if (busy || !room) return;
   if (isReady) { setReady(false); room.send('ready', { value: false }); return; }
   const mine = room;
-  busy = true; unlock(); lockLandscape();
+  busy = true; unlock(); lockLandscape(); look.start(true);
   try {
     $('ready').textContent = 'Starting camera'; await openCamera(video);
     $('ready').textContent = 'Getting ready…'; await load();
@@ -597,7 +693,7 @@ function endVersus(s) {
 }
 // Back to the lobby with the room and the camera still open.
 function backToRoom() {
-  dropClip(); match = null; detector.stop(); fx.clear(); setAim(false); zoom = 1; $('out').hidden = true; $('blind').hidden = true; $('count').textContent = '';
+  dropClip(); match = null; detector.stop(); fx.clear(); drones.clear(); holding = null; $('world').hidden = true; setAim(false); zoom = 1; $('out').hidden = true; $('blind').hidden = true; $('count').textContent = '';
   gun.mode = 'menu'; gun.select(chosen, false); screen_('menu'); layout(); panel('room'); setReady(false); if (room?.state) drawRoom(room.state);
 }
 if (hashCode()) openJoin();
@@ -611,8 +707,8 @@ function shoot() {
 }
 const press = (id, down, up) => {
   const b = $(id);
-  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!playing()) return; try { b.setPointerCapture(e.pointerId); } catch {} down(); });
-  for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, () => up?.());
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!playing()) return; try { b.setPointerCapture(e.pointerId); } catch {} down(e); });
+  for (const t of ['pointerup', 'pointercancel']) b.addEventListener(t, (e) => up?.(e));
   b.addEventListener('click', (e) => { if (e.detail === 0 && playing()) { down(); up?.(); } }); // keyboard and switch control
 };
 press('fire', () => { firing = true; $('fire').classList.add('on'); shoot(); }, () => { firing = false; $('fire').classList.remove('on'); });
@@ -620,8 +716,7 @@ press('aim', () => { if (!match.isReloading()) setAim(!aiming); });
 press('reload', () => match.reload());
 press('swap', () => match.swap());
 press('scan', () => match.scan());
-press('grenade', () => toss('grenade'));
-press('flash', () => toss('flash'));
+for (const k of ['grenade', 'flash']) press(k, (e) => wind(k, e), (e) => letGo(k, e));
 addEventListener('keydown', (e) => {
   if (!playing() || e.repeat) return;
   const k = { ' ': () => { e.preventDefault(); firing = true; shoot(); }, f: () => setAim(!aiming), r: () => match.reload(), q: () => match.swap(), e: () => match.scan(), g: () => toss('grenade'), b: () => toss('flash'), Escape: pause }[e.key];
@@ -643,7 +738,8 @@ function frame(now) {
   }
   if (mode === 'scan') { placeVideo(); fx.draw(detector.fresh(), view(), null); }
   if (mode === 'sheet' && match) placeVideo(); // so rotating the camera shows at once
-  if (match?.invasion && mode !== 'sheet') drawDrones(dt);
+  if (match && mode !== 'sheet' && mode !== 'scan') { drawWorld(dt); if (match.invasion) drawDrones(dt); }
+  hum(mode === 'play' && match?.invasion ? hums() : []);
   if (match?.versus) match.tick(gone * 1000); // a match against a friend doesn't wait for anyone
   if (mode !== 'sheet' && mode !== 'scan') gun.render(dt);
   if (!match) return;
@@ -670,7 +766,7 @@ function frame(now) {
 function placeVideo() {
   const rot = picture().rotate, sideways = rot % 180 !== 0;
   video.style.width = sideways ? `${sh}px` : '100%'; video.style.height = sideways ? `${sw}px` : '100%';
-  video.style.transform = `translate(-50%, -50%) rotate(${rot}deg) scale(${zoom.toFixed(3)})`;
+  video.style.transform = `translate(calc(-50% + ${shakeX.toFixed(1)}px), calc(-50% + ${shakeY.toFixed(1)}px)) rotate(${rot}deg) scale(${zoom.toFixed(3)})`;
 }
 function layout() {
   const W = document.body.clientWidth, H = document.body.clientHeight, stage = $('stage');

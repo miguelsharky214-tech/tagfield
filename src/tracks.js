@@ -1,5 +1,5 @@
 // Gives each detected person a stable id from frame to frame, so damage adds up on the same player.
-import { MIN_KP } from './hit.js?v=my2zap3a';
+import { MIN_KP } from './hit.js?v=my32m242';
 
 const area = (b) => Math.max(0, b.x1 - b.x0) * Math.max(0, b.y1 - b.y0);
 export function iou(a, b) {

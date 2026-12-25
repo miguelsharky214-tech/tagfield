@@ -169,7 +169,7 @@ h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14
 #enemies li.out{background:var(--hot);color:var(--ink);border-color:var(--ink)}#enemies li.off{opacity:.55}
 
 /* Drone Invasion */
-#world{display:none}.drones #world{display:block}
+#world[hidden]{display:none}
 #drones{display:flex;align-items:center;gap:12px;text-align:left;min-height:60px;padding:0 14px}#drones svg{width:42px;flex:none}#drones .f{fill:currentColor;stroke:none}
 #drones b{display:block;font-size:25px;line-height:1.05}#drones small{font-size:16px;font-weight:600}
 #start.soft{background:var(--ink);color:var(--bone)}#start.soft i{background:var(--bone)}#start.soft:active{background:#000}
@@ -194,3 +194,9 @@ h2{font-size:clamp(44px,13cqh,76px);line-height:.9;font-weight:700;margin:0 0 14
   #invasion>*{grid-column:1}#invasion #board{grid-column:2;grid-row:1/span 8;max-height:calc(100vh - 80px);overflow-y:auto;touch-action:pan-y}
 }
 @media(max-height:460px) and (min-aspect-ratio:23/20){#home .weapons{grid-template-columns:1fr 1fr}#home{width:min(384px,46%)}#home .lede{display:none}}
+#invasion .pair{display:flex;justify-content:space-between;gap:20px}
+#lesson{width:max-content;position:absolute;left:50%;top:calc(var(--t) + 46px);transform:translateX(-50%);display:flex;align-items:center;gap:12px;max-width:min(620px,64%);background:#14110fd9;border:3px solid #ffc53d;padding:6px 6px 6px 14px;font-size:21px;line-height:1.15}
+#lesson[hidden]{display:none}#lesson b{color:#ffc53d;white-space:nowrap}#lesson button{min-height:44px;padding:0 12px;background:#f6f1e726;font-size:17px;font-weight:700;white-space:nowrap}
+.act.here{outline:4px solid #ffc53d;outline-offset:4px;animation:here 1s ease-in-out infinite alternate}@keyframes here{to{outline-offset:10px}}@media(prefers-reduced-motion:reduce){.act.here{animation:none}}
+#shareScore{display:block;width:100%;min-height:50px;margin:0 0 8px;background:#ffc53d;color:#14110f;font-size:22px;font-weight:700}#shareScore[hidden]{display:none}
+#skip[hidden]{display:none}#lesson:has(#skip[hidden]){padding-right:14px;min-height:60px}

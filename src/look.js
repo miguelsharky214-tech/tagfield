@@ -20,14 +20,19 @@ export class Look {
     this.listen = (e) => { if (e.alpha === null || e.beta === null) return; this.raw = { alpha: e.alpha, beta: e.beta, gamma: e.gamma }; this.at = performance.now(); };
   }
   /** Must be called from a tap: iPhones ask the player first. Never throws; without motion, dragging still works. */
-  async start() {
-    try { if ((await DeviceOrientationEvent.requestPermission?.()) === 'denied') this.denied = true; } catch { this.denied = true; }
+  async start(quiet) {
+    // Solo rounds and matches only use motion where the phone doesn't have to ask.
+    if (quiet && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission && !this.granted) return;
+    if (typeof DeviceOrientationEvent === 'undefined') return;
+    try { if ((await DeviceOrientationEvent.requestPermission?.()) === 'denied') this.denied = true; else { this.granted = true; this.denied = false; } } catch { this.denied = true; }
     if (!this.on) { addEventListener('deviceorientation', this.listen); this.on = true; }
   }
   stop() { removeEventListener('deviceorientation', this.listen); this.on = false; this.raw = null; this.at = -1e9; }
   get moving() { return !!this.raw && performance.now() - this.at < 1500; }
   /** Straight ahead is wherever the phone points now. */
   centre() { this.base = null; this.since = performance.now(); this.yaw = 0; this.pitch = 0.08; this.reclined = false; }
+  /** The camera picture slid this far (radians): the phone turned the other way. Stands in for motion sensors. */
+  slide(x, y) { if (this.moving) return; this.yaw -= x; this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + y)); }
   drag(dx, dy, perPixel) { this.yaw -= dx * perPixel; if (!this.moving) this.pitch = Math.max(-1.2, Math.min(1.2, this.pitch + dy * perPixel)); }
   update(screenAngle, turn) {
     const now = performance.now();
@@ -44,7 +49,8 @@ export class Look {
       this.seenAt = now;
       q.premultiply(this.base).premultiply(new THREE.Quaternion().setFromAxisAngle(Y, -this.yaw));
       this.q.slerp(q, 0.6); // takes the tremble out of the sensors
-    } else this.q.setFromEuler(E.set(this.pitch, -this.yaw, 0, 'YXZ'));
+    } else if (this.soft) this.q.slerp(new THREE.Quaternion().setFromEuler(E.set(this.pitch, -this.yaw, 0, 'YXZ')), 0.4);
+    else this.q.setFromEuler(E.set(this.pitch, -this.yaw, 0, 'YXZ'));
     return this.q;
   }
   get dir() { const f = new THREE.Vector3(0, 0, -1).applyQuaternion(this.q); return [f.x, f.y, f.z]; }

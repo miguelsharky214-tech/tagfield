@@ -1,7 +1,7 @@
 // Keeps the seconds around each tag and joins them into one short video, all on the phone.
 // Frames are compressed as they happen and only the last few seconds are kept, so memory stays small
 // and nothing has to be compressed twice.
-import { redraw } from './audio.js?v=my2zap3a';
+import { redraw } from './audio.js?v=my32m242';
 
 const BEFORE = 3, AFTER = 1.4, MAX_SECONDS = 45, WIDTH = 1280, FPS = 30, BITRATE = 5_000_000;
 const CODECS = ['avc1.640020', 'avc1.4d0020', 'avc1.42001f'];
@@ -56,7 +56,7 @@ export class Recorder {
     const f = new VideoFrame(this.canvas, { timestamp: Math.round(t * 1e6) });
     try { this.encoder.encode(f, { keyFrame: key }); } catch (e) { this.failed = true; } finally { f.close(); }
   }
-  sound(name, arg) { this.sounds.push({ t: this.now, name, arg }); }
+  sound(name, arg, where) { this.sounds.push({ t: this.now, name, arg, where }); }
 
   /** Something worth keeping just happened. */
   mark() {

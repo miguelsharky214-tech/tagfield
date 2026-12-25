@@ -12,7 +12,7 @@ export function play({ easy, skill, weapon = 'carbine', seed = 3 }) {
     const t = [...m.balls.filter((b) => b.dist < 5), ...m.drones].sort((a, b) => a.dist - b.dist)[0];
     if (!t) continue;
     k++; const boss = t.kind === 'boss' && m.cores(t).find((c) => c.alive), at = boss || t;
-    if (t.up && m.gear.flash && k % 40 === 0) m.burst('flash', dirOf(t.yaw, t.pitch), m.gear.flash--);
+    if (t.up && m.gear.flash && k % 40 === 0) m.burst('flash', dirOf(t.yaw, t.pitch), 0.26, m.gear.flash--);
     m.fire(((k * 7919) % 100) / 100 < skill ? m.aim(dirOf(at.yaw, at.pitch)) : null);
   }
   return { m, log };
@@ -27,8 +27,8 @@ test('someone who never shoots loses, and easy lasts longer', () => {
 });
 test('shields shrug off shots until a flash or grenade', () => {
   const m = new Invasion({ weapon: 'carbine' }); m.tick(1000); m.drones = [{ id: 1, kind: 'tank', yaw: 1, pitch: 0.1, dist: 8, hp: 100, max: 100, up: true, stun: 0, t: 0 }];
-  const dir = dirOf(1, 0.1); m.hitTarget(m.aim(dir)); assert.equal(m.shieldOf(1), 97); m.burst('flash', dir); m.hitTarget(m.aim(dir)); assert.equal(m.shieldOf(1), 77);
-  m.burst('grenade', dir); assert.ok(Math.abs(m.shieldOf(1) - 7) < 1e-6); m.burst('grenade', dirOf(-1, 0)); assert.equal(m.drones.length, 1);
+  const dir = dirOf(1, 0.1); m.hitTarget(m.aim(dir)); assert.equal(m.shieldOf(1), 97); m.burst('flash', dir, 0.26); m.hitTarget(m.aim(dir)); assert.equal(m.shieldOf(1), 77);
+  m.burst('grenade', dir, 0.26); assert.ok(Math.abs(m.shieldOf(1) - 7) < 1e-6); m.burst('grenade', dirOf(-1, 0), 0.26); assert.equal(m.drones.length, 1);
 });
 test('the boss only gives way at its cores', () => {
   const m = new Invasion({ weapon: 'marksman' }); m.tick(1000); const d = { id: 1, kind: 'boss', yaw: 0, pitch: 0.1, dist: 11, hp: 480, max: 480, cores: [160, 160, 160], stun: 0, t: 0 }; m.drones = [d];
@@ -69,6 +69,6 @@ test('lying in bed, drones start in front, the right way up, and turning works',
 });
 test('lying down, no drone comes from behind', () => {
   const m = new Invasion({ weapon: 'carbine' }); m.front = true; const seen = []; m.addEventListener('arrive', (e) => seen.push(Math.abs(e.detail.home) * 57.3));
-  while (!m.over) { m.tick(33); m.shield = 100; for (const d of m.drones) if (d.dist < 10) m.burst('grenade', dirOf(d.yaw, d.pitch)); }
+  while (!m.over) { m.tick(33); m.shield = 100; for (const d of m.drones) if (d.dist < 10) m.burst('grenade', dirOf(d.yaw, d.pitch), 0.26); }
   assert.ok(seen.length > 25); assert.ok(Math.max(...seen) < 70, `${Math.max(...seen)}`);
 });

@@ -10,13 +10,13 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="styles.css?v=my2zap3a">
+<link rel="stylesheet" href="styles.css?v=my32m242">
 </head>
 <body data-screen="menu">
 
 <div id="stage">
 <video id="cam" playsinline muted autoplay></video>
-<canvas id="world"></canvas>
+<canvas id="world" hidden></canvas>
 <canvas id="fx"></canvas>
 <div id="scope" aria-hidden="true">
   <svg viewBox="-100 -100 200 200">
@@ -45,6 +45,7 @@
   <div id="threats" aria-hidden="true"></div>
   <ul id="enemies" aria-label="Enemies"></ul>
   <div id="feed" role="status"></div>
+  <div id="lesson" role="status" hidden><b></b><span></span><button id="skip">Skip practice</button></div>
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div>
   <div id="lock"><i></i></div>
   <div id="reloading"><span>Reloading</span><i></i></div>
@@ -73,6 +74,7 @@
     <dl id="stats"></dl>
     <div class="row"><button id="primary"></button><button id="quit">Back to menu</button></div>
     <p id="boardMsg" role="status" hidden></p>
+    <button id="shareScore" hidden>Share my score</button>
     <p id="clipMsg" role="status" hidden></p>
     <button id="clip" hidden></button>
     <div class="links">
@@ -124,7 +126,7 @@
       <div class="rounds two" role="radiogroup" aria-label="Leaderboard"><button role="radio" data-board="today" aria-checked="true">Top today</button><button role="radio" data-board="all" aria-checked="false">All time</button></div>
       <ol id="ranks"></ol>
     </div>
-    <button class="link" id="droneBack">Back</button>
+    <div class="pair"><button class="link" id="droneBack">Back</button><button class="link" id="teach" aria-pressed="true">Practice first: on</button></div>
   </div>
   <div class="panel" id="join" hidden>
     <h2>Play with friends</h2>
@@ -147,6 +149,6 @@
   <p class="powered">Powered by <b>iWarehouse</b></p>
 </main>
 
-<script type="module" src="src/main.js?v=my2zap3a"></script>
+<script type="module" src="src/main.js?v=my32m242"></script>
 </body>
 </html>

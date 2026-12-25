@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { zoneAt, pickTarget, inBlast } from '../src/hit.js';
+import { toss } from '../src/toss.js';
+import { zoneAt, pickTarget } from '../src/hit.js';
 import { decode, Tracker, iou } from '../src/tracks.js';
 import { Match, WEAPONS, RESPAWN_MS, FUSE_MS } from '../src/match.js';
 
@@ -110,13 +111,10 @@ test('outfits: same clothes match, different ones do not, and strangers are nobo
 
 test('a grenade takes 70 from everyone near it, and two are enough for a tag', () => {
   const m = new Match(); let booms = 0; m.addEventListener('boom', (e) => { booms++; m.blast(e.detail.kind, [1, 2]); });
-  assert.ok(m.throwIt('grenade', { x: 5, y: 5 })); assert.equal(m.throwIt('grenade', { x: 5, y: 5 }), false, 'not two at once');
+  assert.ok(m.throwIt('grenade', toss([0, 0, -1]))); assert.equal(m.throwIt('grenade', toss([0, 0, -1])), false, 'not two at once');
   m.tick(FUSE_MS - 1); assert.equal(booms, 0); m.tick(1); assert.equal(booms, 1); assert.equal(m.shieldOf(1), 30); assert.equal(m.shieldOf(2), 30);
-  m.throwIt('grenade', { x: 5, y: 5 }); m.tick(FUSE_MS); assert.ok(m.isOut(1) && m.isOut(2)); assert.equal(m.stats.tags, 2); assert.equal(m.stats.hits, 0, 'accuracy is about shots');
-  m.tick(5000); assert.equal(m.throwIt('grenade', { x: 0, y: 0 }), false, 'only two');
-});
-test('blast reach grows with how close the person is', () => {
-  const p = person(); assert.ok(inBlast(p, 100, 260)); assert.ok(inBlast(p, 200, 250)); assert.ok(!inBlast(p, 330, 250)); assert.ok(inBlast(person(-100, 2), 330, 500));
+  m.throwIt('grenade', toss([0, 0, -1])); m.tick(FUSE_MS); assert.ok(m.isOut(1) && m.isOut(2)); assert.equal(m.stats.tags, 2); assert.equal(m.stats.hits, 0, 'accuracy is about shots');
+  m.tick(5000); assert.equal(m.throwIt('grenade', toss([0, 0, -1])), false, 'only two');
 });
 test('camera movement is measured, and a blank wall counts as none', async () => {
   const { outline, shift } = await import('../src/pan.js');

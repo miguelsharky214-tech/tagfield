@@ -1,7 +1,8 @@
 // Drone Invasion: the rules of the single-player game. Drones live on a sphere around the player, as a direction
 // (yaw to the right, pitch up, in radians) and a distance, because a web page can tell which way a phone points but
 // not where it is. No drawing and no sensors here, so whole games can be played in the tests.
-import { Match, WEAPONS, GEAR } from './match.js?v=my2zap3a';
+import { REACH } from './toss.js?v=my32m242';
+import { Match, WEAPONS, GEAR } from './match.js?v=my32m242';
 
 const SNIPER = { ...WEAPONS.marksman, damage: 160, rpm: 100, reloadMs: 1700 };
 const RAD = Math.PI / 180;
@@ -27,10 +28,32 @@ const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * 
 const rng = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 export class Invasion extends Match {
-  constructor({ weapon, easy = false, seed = 1 }) {
+  constructor({ weapon, easy = false, seed = 1, practice = false }) {
     super({ seconds: 0, weapon });
     Object.assign(this, { invasion: true, easy, rnd: rng(seed), drones: [], balls: [], wave: 0, nextId: 1, shield: 100, breakUntil: 900, waveAt: 0, pending: [], won: false, killed: 0, lastKillAt: -9e9, combo: 0, landed: 0 });
     this.aimDir = [0, 0, -1];
+    this.practice = practice; this.lesson = 0; this.lessonAt = 0; if (practice) this.breakUntil = 0;
+  }
+  solids() { return this.drones.map((d) => ({ p: dirOf(d.yaw, d.pitch).map((v) => v * d.dist), r: KINDS[d.kind].size * 0.9 })); }
+
+  /* A short lesson before the first wave: turn, shoot, throw. Nothing shoots back and nothing scores. */
+  teach(dir) {
+    if (!this.practice || this.over) return;
+    const now = this.elapsed, since = now - this.lessonAt, next = (n) => { this.lesson = n; this.lessonAt = now; this.emit('lesson', { step: n }); };
+    if (this.lesson === 0) { if (now > 500) { this.#dummy(55, 9); next(1); } } else if (this.lesson === 1) {
+      const d = this.drones[0]; if (!d || angle(dir, dirOf(d.yaw, d.pitch)) < 0.3) next(2);
+    } else if (this.lesson === 2) { if (!this.drones.length && since > 300) { const yaw = Math.atan2(dir[0], -dir[2]) / RAD; for (const k of [-9, 9]) this.#dummy(yaw + k, 7, true); next(3); } } else if (this.lesson === 3) {
+      if (this.gear.grenade < GEAR.grenade.count && !this.thrown.length && since > 1500) next(4); else if (since > 20_000) next(4);
+    } else if (this.lesson === 4 && since > 1300) this.begin();
+  }
+  #dummy(deg, dist, exact) { const yaw = deg * (this.front && !exact ? 0.38 : 1) * RAD; this.drones.push({ id: this.nextId++, kind: 'scout', dummy: true, home: yaw, yaw, pitch: 0.06, base: 0.06, dist: dist + 6, hold: dist, hp: 60, max: 60, up: false, stun: 0, t: 0, shootAt: Infinity, charge: 0, bump: 0 }); }
+  /** The real game, from a clean start. */
+  begin() {
+    if (!this.practice) return;
+    this.practice = false; this.drones = []; this.balls = []; this.thrown = []; this.elapsed = 0; this.reloadUntil = this.nextShotAt = this.nextThrowAt = 0; this.killed = 0; this.breakUntil = 900;
+    for (const k in this.ammo) this.ammo[k] = WEAPONS[k].mag; for (const k in GEAR) this.gear[k] = GEAR[k].count;
+    for (const k in this.stats) this.stats[k] = 0;
+    this.emit('begin');
   }
   // Against small, quick drones the marksman needs more punch than it does against people.
   get spec() { return this.weapon === 'marksman' ? SNIPER : WEAPONS.carbine; }
@@ -47,6 +70,7 @@ export class Invasion extends Match {
     const s = dt / 1000, now = this.elapsed;
     if (now > TIME_LIMIT) { this.#end(false); return; }
     if (this.breakUntil && now >= this.breakUntil) this.#startWave();
+    if (this.practice) for (const d of this.drones) this.#fly(d, s, now);
     if (this.wave) {
       while (this.pending.length && now - this.waveAt >= this.pending[0][2] * 1000) this.#spawn(...this.pending.shift());
       for (const d of this.drones) this.#fly(d, s, now);
@@ -81,7 +105,7 @@ export class Invasion extends Match {
     d.bump = Math.max(0, d.bump - s * 5);
     if (now < d.stun) { d.pitch += (d.base - 0.12 - d.pitch) * Math.min(1, s * 2); d.charge = 0; d.shootAt = Math.max(d.shootAt, d.stun + 900); return; }
     d.t += s * this.pace;
-    d.dist += Math.max(-k.speed * s * this.pace, k.hold - d.dist);
+    d.dist += Math.max(-k.speed * s * this.pace, (d.hold ?? k.hold) - d.dist);
     d.yaw = d.home + Math.sin(d.t * k.pace) * k.sway + Math.sin(d.t * k.pace * 2.3) * k.sway * 0.3;
     d.pitch += (d.base + Math.sin(d.t * 1.7) * 0.045 + (d.kind === 'zig' ? Math.sin(d.t * 3.4) * 0.09 : 0) - d.pitch) * Math.min(1, s * 4);
     d.charge = Math.max(0, 1 - (d.shootAt - now) / 700);
@@ -142,12 +166,15 @@ export class Invasion extends Match {
     this.emit('kill', { d, streak: s.streak });
     if (d.kind === 'boss') { for (const o of [...this.drones]) this.#harm(o, 999, undefined, true); this.pending = []; this.balls = []; }
   }
-  /** A grenade or flashbang went off in this direction. */
-  burst(kind, dir) {
-    const reach = (kind === 'grenade' ? 15 : 24) * RAD;
-    for (const b of this.balls) if (angle(dir, dirOf(b.yaw, b.pitch)) < reach) { b.gone = true; this.emit('pop', b); }
+  /** A grenade or flashbang went off: `at` is a spot in metres, or a direction when `spread` (radians) is given. */
+  burst(kind, at, spread) {
+    const near = (o, size) => {
+      const d = dirOf(o.yaw, o.pitch); if (spread) return angle(at, d) < spread + size / o.dist;
+      return Math.hypot(d[0] * o.dist - at[0], d[1] * o.dist - at[1], d[2] * o.dist - at[2]) < REACH[kind] + size;
+    };
+    for (const b of this.balls) if (near(b, 0.3)) { b.gone = true; this.emit('pop', b); }
     for (const d of [...this.drones]) {
-      if (angle(dir, dirOf(d.yaw, d.pitch)) > reach + KINDS[d.kind].size / d.dist) continue;
+      if (!near(d, KINDS[d.kind].size)) continue;
       if (kind === 'grenade') this.#harm(d, GEAR.grenade.damage, undefined, true);
       else { d.stun = this.elapsed + (d.kind === 'boss' ? 1800 : 3500); if (d.up) { d.up = false; } this.#score(25); this.emit('stunned', { d }); }
     }

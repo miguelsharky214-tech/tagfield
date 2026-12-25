@@ -1,4 +1,5 @@
 // Rules and score. No camera, no drawing, no sound, so it can move to a server for multiplayer.
+import { step } from './toss.js?v=my32m242';
 export const WEAPONS = {
   carbine: { name: 'CR-9 Carbine', kind: 'Automatic', damage: 20, mag: 35, rpm: 600, auto: true, reloadMs: 1700, zoom: 1.7, sight: 'dot' },
   marksman: { name: 'LR-4 Marksman', kind: 'Single shot', damage: 70, mag: 6, rpm: 55, auto: false, reloadMs: 2400, zoom: 3.5, sight: 'scope' },
@@ -32,6 +33,7 @@ export class Match extends EventTarget {
     if (this.reloadUntil && this.elapsed >= this.reloadUntil) {
       this.reloadUntil = 0; this.ammo[this.weapon] = this.spec.mag; this.emit('reloaded');
     }
+    for (const b of this.thrown) if (b.body) for (const hard of step(b.body, dt / 1000, this.solids())) this.emit('knock', { b, hard });
     const due = this.thrown.filter((b) => this.elapsed >= b.boomAt);
     if (due.length) { this.thrown = this.thrown.filter((b) => !due.includes(b)); for (const b of due) this.emit('boom', b); }
     for (const [id, t] of this.targets) if (t.outUntil && this.elapsed >= t.outUntil) this.targets.delete(id);
@@ -63,11 +65,13 @@ export class Match extends EventTarget {
     if (target) this.hitTarget(target);
     return true;
   }
-  /** `at` is where it lands, in camera pixels. The caller keeps moving it as the camera turns. */
-  throwIt(kind, at) {
+  /** Things in the air that a thrown grenade can bump into. */
+  solids() { return []; }
+  /** `body` comes from toss(): where it is and how fast it goes. */
+  throwIt(kind, body) {
     if (this.over || !this.gear[kind] || this.elapsed < this.nextThrowAt) return false;
     this.gear[kind]--; this.nextThrowAt = this.elapsed + THROW_GAP_MS;
-    this.thrown.push({ kind, at: { ...at }, thrownAt: this.elapsed, boomAt: this.elapsed + FUSE_MS });
+    this.thrown.push({ kind, body, thrownAt: this.elapsed, boomAt: this.elapsed + FUSE_MS });
     this.emit('throw', { kind });
     return true;
   }

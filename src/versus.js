@@ -1,6 +1,6 @@
 // A match with friends. Ammo and reloads run here so the blaster feels instant; shields and tags come from the server.
-import { Match } from './match.js?v=my2zap3a';
-import { Identifier, unpack } from './outfit.js?v=my2zap3a';
+import { Match } from './match.js?v=my32m242';
+import { Identifier, unpack } from './outfit.js?v=my32m242';
 
 export const TEAMS = [{ name: 'Orange', color: '#ff7a3d' }, { name: 'Blue', color: '#5cb3ff' }];
 
@@ -48,8 +48,8 @@ export class VersusMatch extends Match {
     return true;
   }
   reload() { if (this.out || !super.reload()) return false; this.room.send('reload', { weapon: this.weapon }); return true; }
-  throwIt(kind, at) {
-    if (!this.live || this.out || !super.throwIt(kind, at)) return false;
+  throwIt(kind, body) {
+    if (!this.live || this.out || !super.throwIt(kind, body)) return false;
     this.room.send('throw', { kind }); return true;
   }
   blast(kind, tracks) {

@@ -33,6 +33,12 @@ The game follows the phone with its motion sensors. iPhones ask permission first
 
 The leaderboard shows the top 20 today (Manila time) and of all time. It stores a nickname, a random id for the phone, and scores. Rude names and phone numbers are refused, and so are scores the game couldn't give, or that arrive sooner than the game takes to play. A determined cheat could still fake a believable score, so don't hand out prizes on it alone.
 
+New players get a short practice first: turn, shoot, throw. It can be skipped, or switched back on from the start screen. Drones hum from the side they are on, which works best with earphones. After a game, **Share my score** makes a picture with the score, rank and link.
+
+## Grenades and flashbangs
+
+Tap for a quick throw that lands by whoever is nearest the crosshair, or hold the button to see the arc and let go to throw. They are real objects in `src/toss.js`: they fall, bounce, roll and knock against drones, and go off 1.5 seconds after the throw. A grenade reaches 3.6 metres and a flashbang 5.5. How far away a person stands is judged from the width of their shoulders, so depth gets some leeway. Where the phone points comes from its motion sensors, or from how the camera picture slides on iPhones that haven't allowed motion.
+
 ## Highlight clips
 
 With **Record my highlights** on, the game keeps the few seconds around each of your tags and joins them into one video of up to 45 seconds. You can watch, save or share it on the results screen. It is made on the phone and never uploaded, and it is gone when the next round starts. The sound is the game's own, not the microphone. It needs Safari 16.4 or newer, or a current Chrome; where a phone can't record, the switch is hidden.

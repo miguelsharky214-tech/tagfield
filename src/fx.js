@@ -1,5 +1,5 @@
 // 2D layer above the camera: beams, hit markers, and the light shield that wraps a tagged player.
-import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my2zap3a';
+import { KP, LIMBS, TORSO, MIN_KP, bodyScale, headCircle } from './hit.js?v=my32m242';
 
 const ICE = '#8fe9ff', ORANGE = '#ff5a1f', WHITE = '#ffffff';
 const ok = (k) => k.s >= MIN_KP;
@@ -49,24 +49,6 @@ export class Fx {
     this.g.save(); this.g.globalAlpha = alpha; this.g.globalCompositeOperation = 'screen';
     this.g.drawImage(this.layer, 0, 0, this.w, this.h); this.g.restore();
   }
-  /** A grenade or flashbang in the air, then on its spot with a ring showing how far it reaches. */
-  #thrown(b, view, match, people) {
-    const g = this.g, t = match.elapsed - b.thrownAt, fly = Math.min(1, t / 620), x1 = view.x(b.at.x), y1 = view.y(b.at.y), left = b.boomAt - match.elapsed;
-    const near = people.map((p) => [Math.abs(view.x((p.box.x0 + p.box.x1) / 2) - x1), bodyScale(p) * view.scale * 4.2]).sort((p, q) => p[0] - q[0])[0];
-    const tall = near && near[0] < near[1] * 2 ? near[1] : this.h * 0.55, c = b.kind === 'grenade' ? ORANGE : WHITE;
-    if (fly === 1) {
-      const pulse = 0.55 + 0.45 * Math.cos((left / 1000) ** 0.7 * 26);
-      g.save(); g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 3; g.beginPath(); g.ellipse(x1, y1, tall * 0.85, tall * 0.24, 0, 0, 7);
-      g.globalAlpha = 0.1 + 0.12 * pulse; g.fill(); g.globalAlpha = 0.35 + 0.5 * pulse; g.stroke(); g.restore();
-    }
-    const x0 = this.w * 0.62, y0 = this.h * 1.05, e = 1 - (1 - fly) ** 1.6, bounce = fly === 1 ? Math.abs(Math.sin(Math.min(1, (t - 620) / 260) * Math.PI)) * tall * 0.06 : 0;
-    const x = x0 + (x1 - x0) * e, y = y0 + (y1 - y0) * e - Math.sin(fly * Math.PI) * this.h * 0.3 - bounce, s = (Math.max(30, 0.14 * tall) - 58) * e + 58;
-    g.save(); g.translate(x, y); g.rotate(fly * 9 + 0.5); g.scale(s / 40, s / 40);
-    const metal = g.createLinearGradient(-12, 0, 12, 0); metal.addColorStop(0, '#24282b'); metal.addColorStop(0.35, '#7c858b'); metal.addColorStop(1, '#1b1e20');
-    g.fillStyle = metal; g.beginPath(); g.roundRect(-11, -14, 22, 34, 6); g.fill(); g.fillStyle = '#c9ced1'; g.fillRect(-5, -21, 10, 8); g.fillRect(4, -21, 4, 18);
-    g.fillStyle = c; g.fillRect(-11, -4, 22, 7); g.fillStyle = b.kind === 'grenade' ? ICE : '#ffe28a'; g.fillRect(-11, 8, 22, 3); g.restore();
-  }
-  boom(kind, at, view, tall) { this.items.push({ t: performance.now(), life: kind === 'grenade' ? 650 : 420, kind: 'boom', what: kind, at: { ...at }, view, tall, rays: Array.from({ length: 22 }, () => [Math.random() * 6.283, 0.5 + Math.random() * 0.6]) }); }
   flashed(id) { this.dazed ??= new Map(); this.dazed.set(id, performance.now()); }
   draw(people, view, match) {
     const g = this.g, now = performance.now(), cx = this.w / 2, cy = this.h / 2;
@@ -90,7 +72,6 @@ export class Fx {
         }
       }
     }
-    for (const b of match?.thrown ?? []) this.#thrown(b, view, match, people);
     this.items = this.items.filter((i) => now - i.t < i.life);
     for (const i of this.items) {
       const q = (now - i.t) / i.life, f = 1 - q;
@@ -107,14 +88,6 @@ export class Fx {
         const r = 26 * f, glow = g.createRadialGradient(i.from.x, i.from.y, 0, i.from.x, i.from.y, r + 0.1);
         glow.addColorStop(0, WHITE); glow.addColorStop(0.35, ICE); glow.addColorStop(1, 'rgba(60,170,255,0)');
         g.fillStyle = glow; g.fillRect(i.from.x - r, i.from.y - r, r * 2, r * 2);
-      } else if (i.kind === 'boom') {
-        const x = i.view.x(i.at.x), y = i.view.y(i.at.y), big = i.what === 'grenade', R = i.tall * (big ? 0.95 : 0.6) * (1 - (1 - q) ** 3), hot = big ? ORANGE : WHITE;
-        g.globalCompositeOperation = 'lighter';
-        const ball = g.createRadialGradient(x, y - R * 0.25, 0, x, y - R * 0.25, R + 0.1); ball.addColorStop(0, WHITE); ball.addColorStop(0.3, big ? 'rgba(143,233,255,.75)' : 'rgba(255,246,214,.8)'); ball.addColorStop(1, 'rgba(143,233,255,0)');
-        g.globalAlpha = f * f; g.fillStyle = ball; g.beginPath(); g.arc(x, y - R * 0.25, R, 0, 7); g.fill();
-        g.globalAlpha = f; g.strokeStyle = big ? ICE : WHITE; g.lineWidth = 3; g.lineCap = 'round';
-        for (const [a, l] of i.rays) { g.beginPath(); g.moveTo(x + Math.cos(a) * R * 0.45, y - R * 0.25 + Math.sin(a) * R * 0.45); g.lineTo(x + Math.cos(a) * R * l, y - R * 0.25 + Math.sin(a) * R * l); g.stroke(); }
-        g.globalCompositeOperation = 'source-over'; g.strokeStyle = hot; g.lineWidth = 9 * f + 1; g.beginPath(); g.ellipse(x, y, R * 1.05, R * 0.3, 0, 0, 7); g.stroke();
       } else if (i.kind === 'marker') {
         const inner = 8 + q * 5, len = i.tagged ? 15 : 10;
         g.strokeStyle = i.tagged || i.zone === 'head' || i.zone === 'blast' ? ORANGE : WHITE; g.lineWidth = i.tagged ? 3.5 : 2.5; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 3;

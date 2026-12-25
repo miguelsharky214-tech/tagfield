@@ -12,7 +12,7 @@ test('every real result is believed, however good the player', () => {
     const m = new Invasion({ weapon, easy, seed }); let best = 0;
     while (!m.over) {
       m.tick(33); const t = [...m.balls, ...m.drones].sort((a, b) => a.dist - b.dist)[0]; if (!t) continue;
-      const at = t.kind === 'boss' ? m.cores(t).find((c) => c.alive) ?? t : t; if (t.up) m.burst('flash', dirOf(t.yaw, t.pitch));
+      const at = t.kind === 'boss' ? m.cores(t).find((c) => c.alive) ?? t : t; if (t.up) m.burst('flash', dirOf(t.yaw, t.pitch), 0.26);
       m.fire(m.aim(dirOf(at.yaw, at.pitch)));
       if (m.wave) assert.ok(believable({ score: m.stats.score, wave: m.wave, won: false, ms: Math.round(m.elapsed), easy }, m.elapsed + 4000), `wave ${m.wave} score ${m.stats.score} at ${m.elapsed}`);
     }
